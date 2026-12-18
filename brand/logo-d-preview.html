@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EduDesk — your logo on the concept B background</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: "Segoe UI", Inter, system-ui, sans-serif; background: #070D1F; color: #E6ECF8; padding: 32px 48px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.lead { margin: 0 0 24px; color: #93A3C4; }
+  .compare { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 28px; }
+  .card { background: #0F1A36; border: 1px solid #1E2B4D; border-radius: 16px; padding: 20px; text-align: center; }
+  .card.pick { border-color: #3B82F6; box-shadow: 0 0 0 1px #3B82F6 inset; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .desc { color: #93A3C4; font-size: 12.5px; margin: 0 0 16px; }
+  .card img.hero { width: 240px; height: 240px; object-fit: contain; border-radius: 52px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; justify-content: center; padding: 18px; border-radius: 12px; background: #0A1229; }
+  .sizes.light { background: #F3F6FC; }
+  .label { font-size: 12px; color: #93A3C4; margin: 0 0 8px; }
+  .word { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 12px; background: #0A1229; margin-top: 12px; }
+  .word.light { background: #F3F6FC; }
+  .word span { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+  .word .a { color: #E6ECF8; } .word.light .a { color: #0B1736; }
+  .word .b { color: #3B82F6; } .word.light .b { color: #2563EB; }
+  .swatches { display: flex; gap: 10px; justify-content: center; margin-top: 12px; font-size: 11px; color: #93A3C4; }
+  .swatches i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
+</style>
+</head>
+<body>
+  <h1>Your logo, redrawn on the concept B background</h1>
+  <p class="lead">Left: the image you attached. Middle: the new version, redrawn as a crisp vector so it stays sharp at every size. Right: concept B, whose background colour was used.</p>
+
+  <section class="compare">
+    <div class="card">
+      <h2>Your original</h2>
+      <p class="desc">Near-black background</p>
+      <img class="hero" src="reference/user-logo-desk-laptop.svg" alt="Original logo">
+      <div class="swatches"><span><i style="background:#0F131C"></i>#0F131C</span></div>
+    </div>
+    <div class="card pick">
+      <h2>New: concept D</h2>
+      <p class="desc">Same design · concept B navy-blue background</p>
+      <img class="hero" src="concepts/concept-d-desk-laptop.svg" alt="New logo">
+      <div class="swatches"><span><i style="background:#132447"></i>#132447</span><span><i style="background:#0B1428"></i>#0B1428</span></div>
+    </div>
+    <div class="card">
+      <h2>Concept B (colour source)</h2>
+      <p class="desc">Rising Pages</p>
+      <img class="hero" src="concepts/concept-b-rising-pages.svg" alt="Concept B">
+      <div class="swatches"><span><i style="background:#132447"></i>#132447</span><span><i style="background:#0B1428"></i>#0B1428</span></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <div>
+      <p class="label">Real UI sizes: 128 · 64 · 32 · 24 · 16 px (dock, taskbar, sidebar, favicon)</p>
+      <div class="sizes">
+        <img src="concepts/concept-d-desk-laptop.svg" width="128"><img src="concepts/concept-d-desk-laptop.svg" width="64"><img src="concepts/concept-d-desk-laptop.svg" width="32"><img src="concepts/concept-d-desk-laptop.svg" width="24"><img src="concepts/concept-d-desk-laptop.svg" width="16">
+      </div>
+      <div class="sizes light" style="margin-top:12px">
+        <img src="concepts/concept-d-desk-laptop.svg" width="128"><img src="concepts/concept-d-desk-laptop.svg" width="64"><img src="concepts/concept-d-desk-laptop.svg" width="32"><img src="concepts/concept-d-desk-laptop.svg" width="24"><img src="concepts/concept-d-desk-laptop.svg" width="16">
+      </div>
+    </div>
+    <div>
+      <p class="label">With the name, as in the app sidebar and on the About screen</p>
+      <div class="word"><img src="concepts/concept-d-desk-laptop.svg" width="40"><span><span class="a">Edu</span><span class="b">Desk</span></span></div>
+      <div class="word light"><img src="concepts/concept-d-desk-laptop.svg" width="40"><span><span class="a">Edu</span><span class="b">Desk</span></span></div>
+      <div class="word"><img src="concepts/concept-d-desk-laptop.svg" width="64"><span style="font-size:34px"><span class="a">Edu</span><span class="b">Desk</span></span></div>
+    </div>
+  </section>
+</body>
+</html>

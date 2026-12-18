@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="EduDesk concept C">
+  <defs>
+    <linearGradient id="c-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1D3A8A"/>
+      <stop offset="1" stop-color="#0B1736"/>
+    </linearGradient>
+    <linearGradient id="c-line" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#93C5FD"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#c-bg)"/>
+  <!-- monoline open book -->
+  <g fill="none" stroke="url(#c-line)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 376c-40-26-94-34-140-26V190c46-8 100 0 140 26 40-26 94-34 140-26v160c-46-8-100 0-140 26z"/>
+    <path d="M256 216v160"/>
+  </g>
+  <!-- check rising out of spine -->
+  <path d="M196 150l52 48 96-104" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- desk line -->
+  <path d="M112 418h288" stroke="#3B82F6" stroke-width="22" stroke-linecap="round"/>
+</svg>

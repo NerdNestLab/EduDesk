@@ -1,0 +1,392 @@
+# 03 Database Design
+
+## 3.1 Conventions
+
+| Topic | Decision | Justification |
+|---|---|---|
+| Primary keys | **TEXT ULID** (26 chars), generated in Rust (`ulid` crate) or in the dev adapter (`ulid` npm) | Merge-safe for course packages and imports, so there are no ID collisions across machines. Can be generated client-side for optimistic UI. Time-sortable. No enumeration. Index cost is negligible at teacher scale (fewer than 10⁶ rows). |
+| Tables | `STRICT` | Type safety in SQLite |
+| Booleans | `INTEGER CHECK (x IN (0,1))` | — |
+| Timestamps | `TEXT` ISO-8601 UTC `YYYY-MM-DDTHH:MM:SS.sssZ`; dates `YYYY-MM-DD`; times `HH:MM` | Human-readable, sortable, JSON-friendly |
+| `updated_at` | Set by the Rust repo layer on every write (a test asserts it) | Avoids trigger proliferation |
+| Soft delete | `deleted_at` on user-facing aggregates. The Trash view restores; a purge job hard-deletes after 30 days, and FK cascades then apply. | — |
+| Archive | `archived_at` (a different meaning from delete: still visible under "Archived") | — |
+| Ordering | `position INTEGER`. Reorders go through one command that rewrites siblings in a transaction. | Sibling sets are small |
+| Provenance | `origin_id` (no FK) on copied rows | Enables "copied from Master" and later "update from master" |
+| JSON | `*_json TEXT CHECK (json_valid(...))` | — |
+| Connection pragmas (Rust, per connection) | `journal_mode=WAL; synchronous=NORMAL; foreign_keys=ON; busy_timeout=5000; temp_store=MEMORY` | — |
+| Schema version | `PRAGMA user_version`, managed by `rusqlite_migration` | — |
+
+## 3.2 ER diagram (all phases)
+
+```mermaid
+erDiagram
+  ACADEMIC_YEAR ||--o{ TERM : has
+  TERM ||--o{ COURSE : schedules
+  COURSE ||--o{ COURSE_MEETING : meets
+  COURSE ||--o{ CURRICULUM_NODE : contains
+  CURRICULUM_NODE ||--o{ CURRICULUM_NODE : parent_of
+  CURRICULUM_NODE ||--o| LESSON : "is (kind=lesson)"
+  LESSON ||--o{ LESSON_SECTION : has
+  LESSON ||--o{ LESSON_OBJECTIVE : has
+  LESSON ||--o{ LESSON_COMPONENT : timeline
+  LESSON_SECTION ||--o{ LESSON_COMPONENT : groups
+  LESSON_TEMPLATE ||--o{ LESSON : instantiates
+  OUTCOME_FRAMEWORK ||--o{ OUTCOME : defines
+  COURSE ||--o{ OUTCOME : owns
+  OUTCOME ||--o{ OUTCOME : parent_of
+  OUTCOME ||--o{ OUTCOME_LINK : maps_to
+  COURSE ||--o{ CALENDAR_EVENT : has
+  TERM ||--o{ CALENDAR_EVENT : contains
+  LESSON ||--o{ CALENDAR_EVENT : scheduled_as
+  FILE_BLOB ||--o{ RESOURCE : stores
+  RESOURCE ||--o| CITATION : described_by
+  RESOURCE }o--o{ COLLECTION : in
+  TAG ||--o{ ENTITY_TAG : applied
+  RESOURCE ||--o{ RESOURCE_LINK : attached_to
+  CITATION ||--o{ CITATION_USE : cited_in
+  STUDENT ||--o{ ENROLLMENT : enrolls
+  COURSE ||--o{ ENROLLMENT : has
+  COURSE ||--o{ STUDENT_GROUP : has
+  STUDENT_GROUP ||--o{ GROUP_MEMBER : has
+  STUDENT ||--o{ GROUP_MEMBER : in
+  COURSE ||--o{ ATTENDANCE_SESSION : records
+  ATTENDANCE_SESSION ||--o{ ATTENDANCE_RECORD : has
+  STUDENT ||--o{ ATTENDANCE_RECORD : has
+  STUDENT ||--o{ PARTICIPATION : earns
+  QUESTION_BANK ||--o{ QUESTION : holds
+  ASSESSMENT ||--o{ ASSESSMENT_ITEM : has
+  QUESTION ||--o{ ASSESSMENT_ITEM : used_in
+  COURSE ||--o{ GRADE_CATEGORY : weights
+  GRADE_CATEGORY ||--o{ GRADE_ITEM : groups
+  ASSESSMENT ||--o| GRADE_ITEM : graded_as
+  GRADE_ITEM ||--o{ SCORE : has
+  ENROLLMENT ||--o{ SCORE : receives
+  RUBRIC ||--o{ RUBRIC_CRITERION : has
+  RUBRIC_CRITERION ||--o{ RUBRIC_LEVEL : has
+  ASSESSMENT }o--o| RUBRIC : uses
+  DOCUMENT ||--o{ DOC_VERSION : versions
+  PRESENTATION ||--o{ SLIDE : has
+  LESSON ||--o{ DOCUMENT : derives
+  NOTE ||--o{ ENTITY_LINK : links
+  TODO ||--o{ ENTITY_LINK : links
+  PORTFOLIO_ENTRY ||--o{ ENTITY_LINK : evidences
+  CONCEPT_MAP ||--o{ CONCEPT_NODE : has
+  CONCEPT_MAP ||--o{ CONCEPT_EDGE : has
+  COURSE ||--o{ SUB_PLAN : has
+  AI_PROVIDER_PROFILE ||--o{ AI_ROUTE : serves
+  AI_PROVIDER_PROFILE ||--o{ AI_RUN : executes
+  AI_RUN ||--o{ AI_PROPOSAL : produces
+  PACKAGE_IMPORT ||--o{ ID_MAPPING : remaps
+  MODULE_STATE ||--o{ PLUGIN_KV : "plugin storage"
+  SETTING
+  FAVORITE
+  RECENT_ITEM
+  DRAFT
+```
+
+## 3.3 Phase 1 schema: `migrations/0001_foundation.sql`
+
+```sql
+-- EduDesk migration 0001 — foundation. Forward-only. Never edit after release.
+-- foreign_keys/WAL pragmas are set per-connection in Rust (PRAGMA foreign_keys is a no-op inside a transaction).
+
+CREATE TABLE app_meta (
+  key   TEXT PRIMARY KEY,          -- 'install_id', 'last_app_version', 'created_with_version'
+  value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE settings (
+  key        TEXT PRIMARY KEY,     -- 'appearance.theme', 'dashboard.layout', 'backup.interval_hours'
+  value_json TEXT NOT NULL CHECK (json_valid(value_json)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+
+CREATE TABLE module_state (
+  module_id           TEXT PRIMARY KEY,                       -- id from catalog/modules.json
+  enabled             INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+  sidebar_position    INTEGER,                                -- NULL = catalog default
+  sidebar_group       TEXT,                                   -- user override
+  config_json         TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(config_json)),
+  config_version      INTEGER NOT NULL DEFAULT 1,
+  data_initialized_at TEXT,                                   -- onFirstEnable done
+  updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+
+-- ── Academic structure ───────────────────────────────────────────────
+CREATE TABLE academic_years (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,                                  -- '2026–2027'
+  start_date  TEXT NOT NULL,
+  end_date    TEXT NOT NULL CHECK (end_date >= start_date),
+  is_current  INTEGER NOT NULL DEFAULT 0 CHECK (is_current IN (0,1)),
+  archived_at TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE UNIQUE INDEX ux_years_current ON academic_years(is_current) WHERE is_current = 1;
+
+CREATE TABLE terms (
+  id               TEXT PRIMARY KEY,
+  academic_year_id TEXT NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
+  name             TEXT NOT NULL,                             -- 'Fall 2026', 'Semester 1'
+  kind             TEXT NOT NULL DEFAULT 'semester'
+                   CHECK (kind IN ('semester','trimester','quarter','term','summer','custom')),
+  start_date       TEXT NOT NULL,
+  end_date         TEXT NOT NULL CHECK (end_date >= start_date),
+  position         INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_terms_year ON terms(academic_year_id, position);
+
+-- ── Courses (incl. Master courses) ───────────────────────────────────
+-- Master course = is_master=1, term_id NULL: a reusable content source shown in the
+-- "Master Courses" section. Copies into term courses keep origin_id provenance.
+CREATE TABLE courses (
+  id               TEXT PRIMARY KEY,
+  term_id          TEXT REFERENCES terms(id) ON DELETE SET NULL,
+  is_master        INTEGER NOT NULL DEFAULT 0 CHECK (is_master IN (0,1)),
+  title            TEXT NOT NULL,
+  code             TEXT,                                      -- 'BIO 101'
+  section          TEXT,                                      -- '02'
+  subject          TEXT,
+  level            TEXT NOT NULL DEFAULT 'higher_ed' CHECK (level IN ('k12','higher_ed','other')),
+  grade_level      TEXT,                                      -- 'Grade 8', 'Undergraduate'
+  description      TEXT,
+  color            TEXT NOT NULL DEFAULT 'blue',              -- course palette key
+  icon             TEXT,                                      -- lucide icon name
+  room             TEXT,
+  credits          REAL,
+  default_lesson_minutes INTEGER CHECK (default_lesson_minutes IS NULL OR default_lesson_minutes > 0),
+  source_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,  -- duplicated/copied from
+  position         INTEGER NOT NULL DEFAULT 0,
+  archived_at      TEXT,
+  deleted_at       TEXT,
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (is_master = 0 OR term_id IS NULL)
+) STRICT;
+CREATE INDEX ix_courses_term   ON courses(term_id, position) WHERE deleted_at IS NULL;
+CREATE INDEX ix_courses_master ON courses(is_master) WHERE deleted_at IS NULL;
+
+CREATE TABLE course_meetings (                                -- weekly pattern (feeds "Today's classes")
+  id         TEXT PRIMARY KEY,
+  course_id  TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  weekday    INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7),  -- ISO, 1 = Monday
+  start_time TEXT NOT NULL,                                   -- 'HH:MM'
+  end_time   TEXT NOT NULL CHECK (end_time > start_time),
+  location   TEXT,
+  valid_from TEXT, valid_to TEXT,                             -- NULL = whole term
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_meetings_day ON course_meetings(weekday, start_time);
+
+-- ── Curriculum tree: Unit → Chapter → Topic → Lesson (levels may be skipped; rules in Rust) ──
+CREATE TABLE curriculum_nodes (
+  id               TEXT PRIMARY KEY,
+  course_id        TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  parent_id        TEXT REFERENCES curriculum_nodes(id) ON DELETE CASCADE,
+  kind             TEXT NOT NULL CHECK (kind IN ('unit','chapter','topic','lesson')),
+  title            TEXT NOT NULL,
+  summary          TEXT,
+  position         INTEGER NOT NULL DEFAULT 0,
+  origin_id        TEXT,                                      -- source node (e.g. in a master course)
+  origin_synced_at TEXT,
+  deleted_at       TEXT,
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_nodes_tree   ON curriculum_nodes(course_id, parent_id, position) WHERE deleted_at IS NULL;
+CREATE INDEX ix_nodes_origin ON curriculum_nodes(origin_id) WHERE origin_id IS NOT NULL;
+
+-- ── Lesson templates ─────────────────────────────────────────────────
+CREATE TABLE lesson_templates (
+  id             TEXT PRIMARY KEY,
+  name           TEXT NOT NULL,
+  description    TEXT,
+  audience       TEXT NOT NULL DEFAULT 'any' CHECK (audience IN ('any','k12','higher_ed')),
+  structure_json TEXT NOT NULL CHECK (json_valid(structure_json)),  -- sections + default components
+  is_builtin     INTEGER NOT NULL DEFAULT 0 CHECK (is_builtin IN (0,1)),
+  deleted_at     TEXT,
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+
+-- ── Lessons (class-table inheritance: lessons.id = curriculum_nodes.id where kind='lesson') ──
+CREATE TABLE lessons (
+  id              TEXT PRIMARY KEY REFERENCES curriculum_nodes(id) ON DELETE CASCADE,
+  status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','ready','taught','skipped')),
+  planned_date    TEXT,
+  planned_minutes INTEGER CHECK (planned_minutes IS NULL OR planned_minutes > 0),
+  delivery_mode   TEXT CHECK (delivery_mode IN ('in_person','online','hybrid')),
+  template_id     TEXT REFERENCES lesson_templates(id) ON DELETE SET NULL,
+  teacher_notes   TEXT,
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_lessons_date   ON lessons(planned_date) WHERE planned_date IS NOT NULL;
+CREATE INDEX ix_lessons_status ON lessons(status);
+
+CREATE TABLE lesson_objectives (
+  id          TEXT PRIMARY KEY,
+  lesson_id   TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  text        TEXT NOT NULL,
+  bloom_level TEXT CHECK (bloom_level IN ('remember','understand','apply','analyze','evaluate','create')),
+  position    INTEGER NOT NULL DEFAULT 0,
+  origin      TEXT NOT NULL DEFAULT 'human' CHECK (origin IN ('human','ai','ai_edited')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_objectives_lesson ON lesson_objectives(lesson_id, position);
+
+CREATE TABLE lesson_sections (
+  id           TEXT PRIMARY KEY,
+  lesson_id    TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('objectives','preparation','introduction','lecture',
+                 'activities','assessment','homework','reflection','custom')),
+  title        TEXT NOT NULL,
+  content_json TEXT NOT NULL DEFAULT '{"type":"doc","content":[]}' CHECK (json_valid(content_json)), -- ProseMirror/TipTap JSON
+  content_text TEXT NOT NULL DEFAULT '',                      -- plain text for search/AI context
+  position     INTEGER NOT NULL DEFAULT 0,
+  origin       TEXT NOT NULL DEFAULT 'human' CHECK (origin IN ('human','ai','ai_edited')),
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_sections_lesson ON lesson_sections(lesson_id, position);
+
+CREATE TABLE lesson_components (                              -- the visual timeline
+  id         TEXT PRIMARY KEY,
+  lesson_id  TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  section_id TEXT REFERENCES lesson_sections(id) ON DELETE SET NULL,
+  title      TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'activity' CHECK (kind IN ('warm_up','introduction','lecture','activity',
+               'discussion','group_work','assessment','break','wrap_up','other')),
+  minutes    INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 600),
+  grouping   TEXT CHECK (grouping IN ('whole_class','groups','pairs','individual')),
+  notes      TEXT,
+  position   INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+CREATE INDEX ix_components_lesson ON lesson_components(lesson_id, position);
+-- over-time = SUM(minutes) > COALESCE(lessons.planned_minutes, courses.default_lesson_minutes) (computed, not stored)
+
+-- ── Outcomes & curriculum mapping ────────────────────────────────────
+CREATE TABLE outcome_frameworks (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('course','program','institutional','standard')),
+  publisher  TEXT, version TEXT, source_url TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) STRICT;
+
+CREATE TABLE outcomes (
+  id           TEXT PRIMARY KEY,
+  framework_id TEXT REFERENCES outcome_frameworks(id) ON DELETE CASCADE,
+  course_id    TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  parent_id    TEXT REFERENCES outcomes(id) ON DELETE CASCADE,
+  code         TEXT,                                          -- 'CLO-2', 'NGSS MS-LS1-6'
+  text         TEXT NOT NULL,
+  bloom_level  TEXT CHECK (bloom_level IN ('remember','understand','apply','analyze','evaluate','create')),
+  position     INTEGER NOT NULL DEFAULT 0,
+  origin_id    TEXT,
+  deleted_at   TEXT,
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (framework_id IS NOT NULL OR course_id IS NOT NULL)
+) STRICT;
+CREATE INDEX ix_outcomes_course    ON outcomes(course_id, position) WHERE deleted_at IS NULL;
+CREATE INDEX ix_outcomes_framework ON outcomes(framework_id, position);
+
+-- Polymorphic link (target types include future ones so the CHECK never needs a table rebuild).
+CREATE TABLE outcome_links (
+  id          TEXT PRIMARY KEY,
+  outcome_id  TEXT NOT NULL REFERENCES outcomes(id) ON DELETE CASCADE,
+  target_type TEXT NOT NULL CHECK (target_type IN ('curriculum_node','lesson','lesson_objective',
+                'lesson_component','assessment','assessment_item','rubric_criterion','resource','activity')),
+  target_id   TEXT NOT NULL,
+  coverage    TEXT NOT NULL DEFAULT 'introduced' CHECK (coverage IN ('introduced','developed','mastered','assessed')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (outcome_id, target_type, target_id)
+) STRICT;
+CREATE INDEX ix_outcome_links_target ON outcome_links(target_type, target_id);
+
+-- Cleanup triggers for polymorphic targets (fire on direct and FK-cascade deletes).
+CREATE TRIGGER trg_nodes_del_links AFTER DELETE ON curriculum_nodes BEGIN
+  DELETE FROM outcome_links WHERE target_type IN ('curriculum_node','lesson') AND target_id = OLD.id;
+END;
+CREATE TRIGGER trg_objectives_del_links AFTER DELETE ON lesson_objectives BEGIN
+  DELETE FROM outcome_links WHERE target_type = 'lesson_objective' AND target_id = OLD.id;
+END;
+CREATE TRIGGER trg_components_del_links AFTER DELETE ON lesson_components BEGIN
+  DELETE FROM outcome_links WHERE target_type = 'lesson_component' AND target_id = OLD.id;
+END;
+
+-- ── Navigation helpers ───────────────────────────────────────────────
+CREATE TABLE favorites (
+  entity_type TEXT NOT NULL,                                  -- 'course','lesson','module'
+  entity_id   TEXT NOT NULL,
+  position    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (entity_type, entity_id)
+) STRICT;
+
+CREATE TABLE recent_items (
+  entity_type TEXT NOT NULL,
+  entity_id   TEXT NOT NULL,
+  title       TEXT NOT NULL,                                  -- cached for fast sidebar
+  module_id   TEXT NOT NULL,
+  opened_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (entity_type, entity_id)
+) STRICT;
+CREATE INDEX ix_recent_opened ON recent_items(opened_at DESC);
+
+-- ── Crash recovery drafts ────────────────────────────────────────────
+CREATE TABLE drafts (
+  id              TEXT PRIMARY KEY,
+  entity_type     TEXT NOT NULL,
+  entity_id       TEXT NOT NULL,
+  payload_json    TEXT NOT NULL CHECK (json_valid(payload_json)),
+  base_updated_at TEXT,                                       -- entity.updated_at when editing began
+  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (entity_type, entity_id)
+) STRICT;
+
+-- ── Global search (maintained by Rust indexer on writes; not triggers) ──
+CREATE VIRTUAL TABLE search_index USING fts5(
+  title, body,
+  entity_type UNINDEXED, entity_id UNINDEXED, course_id UNINDEXED,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+```
+
+Notes:
+- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions.
+- **The backup catalog is deliberately not stored in the DB.** A restore replaces the DB, so the catalog lives in sidecar `.json` files next to each backup.
+- Hierarchy rules enforced in Rust: a child kind's rank must be lower than its parent's (unit > chapter > topic > lesson), and lessons are leaves. Moving a subtree to another course updates `course_id` recursively with a recursive CTE in one transaction.
+- **Copy from master**: a deep copy with new ULIDs that sets `origin_id` on nodes, lessons (via node), and outcomes. Options: include lesson content, include outcomes and links, keep a link to the master. **Duplicate course**: the same engine plus an optional date shift.
+
+## 3.4 Migration strategy
+
+1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).
+2. **Forward-only.** Released migrations are immutable. `migrations.lock` (sha256 per file) is checked by a `cargo test` in CI.
+3. Startup sequence: open → read `user_version`.
+   - If the DB is newer than the app knows, open **read-only** with the banner "Created by a newer EduDesk".
+   - If it is older, **run a pre-migration backup** (`VACUUM INTO backups/…_pre_migration_v{N}.db`), then migrate in one transaction, then `PRAGMA foreign_key_check` and `quick_check`, then reindex search if flagged.
+4. Structural changes follow SQLite's 12-step table-rebuild procedure inside the migration, with `foreign_keys` toggled off by the runner around rebuild migrations.
+
+## 3.5 Backup and restore strategy
+
+| Aspect | Design |
+|---|---|
+| Snapshot method | `VACUUM INTO '<path>'`: consistent, compacted, safe with WAL and live readers. The fallback for progress-reporting large DBs is the rusqlite online backup API (`backup::Backup::run_to_completion` with a page step). |
+| Sidecar | `<file>.json`: `{kind, createdAt, appVersion, schemaVersion, sizeBytes, sha256, note, pinned}` |
+| Kinds | `auto` (interval), `on_exit`, `manual`, `pre_migration`, `pre_restore`, `pre_delete` |
+| Schedule | Startup if the last backup is older than the interval (default 6 h), every interval while running, on clean exit (throttled to 1 per 30 min) |
+| Rotation (GFS) | Keep the last 10 auto/on_exit, 7 daily, 4 weekly and 12 monthly backups. `manual`, `pre_*` and pinned backups are kept until deleted. All counts are configurable. |
+| Full archive (M2) | `.edudesk-backup` zip containing DB snapshot + `files/` + manifest with checksums. Weekly plus manual. Optionally a second location such as a synced cloud folder. |
+| Restore flow | (1) Pick a backup and validate it (open read-only, `integrity_check`, `user_version` ≤ supported, sha256 matches). (2) Preview counts (courses, lessons, last modified). (3) Confirm. (4) Take a `pre_restore` backup of the current DB. (5) Close the pool and checkpoint WAL. (6) Atomically rename the restored copy into place. (7) Reopen and migrate if older. (8) Emit `app:reloaded`; the frontend clears the cache and navigates to the Dashboard. |
+| Verification | A weekly job runs `integrity_check` on the newest backup. Failures raise a persistent notification. |

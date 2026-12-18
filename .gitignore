@@ -1,0 +1,19 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+src-tauri/target/
+src-tauri/gen/schemas/
+*.log
+
+# Local build and tool state
+tsconfig.tsbuildinfo
+.claude/
+
+# Never commit workspaces or backups
+*.db
+*.db-shm
+*.db-wal

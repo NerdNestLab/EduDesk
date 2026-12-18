@@ -1,0 +1,208 @@
+import type { ModuleManifest, SidebarGroup } from "./types";
+
+/**
+ * Built-in module registry. Order here is the default sidebar order.
+ * The Rust side will mirror ids in the `module_state` table (Milestone 1).
+ */
+export const MODULES: ModuleManifest[] = [
+  {
+    id: "dashboard", name: "Dashboard", icon: "LayoutDashboard", version: "0.1.0",
+    description: "Your day at a glance: classes, deadlines, preparation progress and quick actions.",
+    category: "core", group: "home", phase: 1, status: "preview", dependencies: [],
+    permissions: ["db"], dataOwned: ["dashboard_layout"], enabledByDefault: true,
+    capabilities: ["Customizable widgets (add, hide, reorder, resize)", "Today's classes and weekly schedule", "Deadlines, grading queue and preparation progress", "Quick actions toolbar"],
+  },
+  {
+    id: "calendar", name: "Academic Calendar", shortName: "Calendar", icon: "CalendarDays", version: "0.1.0",
+    description: "Academic years, terms, class schedules, exams, holidays and recurring events.",
+    category: "optional", group: "planning", phase: 2, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "network"], dataOwned: ["academic_years", "terms", "calendar_events", "holidays"], enabledByDefault: true,
+    capabilities: ["Day, week, month, semester and year views", "Recurring events and drag-and-drop scheduling", "Colour-coded courses and holidays", "ICS export; optional Google / Outlook sync", "Automatic schedule generation with manual overrides"],
+  },
+  {
+    id: "courses", name: "Courses & Curriculum", shortName: "Courses", icon: "GraduationCap", version: "0.1.0",
+    description: "Courses, master course library, units, chapters, topics and curriculum coverage.",
+    category: "core", group: "planning", phase: 1, status: "preview", dependencies: [],
+    permissions: ["db"], dataOwned: ["courses", "units", "chapters", "topics", "outcomes"], enabledByDefault: true,
+    capabilities: ["Academic Year → Semester → Course → Unit → Chapter → Topic → Lesson", "Master course: build once, copy or move into any course", "Duplicate, archive and reuse course structures", "Curriculum coverage and outcome mapping"],
+  },
+  {
+    id: "lessons", name: "Lesson Planner", shortName: "Lessons", icon: "NotebookPen", version: "0.1.0",
+    description: "Structured lesson editor with objectives, activities, assessment and a visual timeline.",
+    category: "core", group: "planning", phase: 1, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["lessons", "lesson_components", "lesson_objectives", "lesson_templates"], enabledByDefault: true,
+    capabilities: ["Objectives with Bloom's taxonomy levels", "Visual lesson timeline with over-time warnings", "Reusable templates and lesson sequences", "PDF and DOCX export"],
+  },
+  {
+    id: "auto-planner", name: "Semester Auto-Planner", shortName: "Auto-Planner", icon: "CalendarClock", version: "0.1.0",
+    description: "Proposes a semester schedule from your calendar, course structure and constraints.",
+    category: "optional", group: "planning", phase: 5, status: "planned", dependencies: ["calendar", "courses"],
+    permissions: ["db"], dataOwned: ["schedule_proposals"], enabledByDefault: false,
+    capabilities: ["Respects holidays, exams and locked dates", "Alternative schedules to compare", "Approve, edit, move and recalculate sessions"],
+  },
+  {
+    id: "outcomes", name: "Learning Outcome Mapper", shortName: "Outcomes", icon: "Network", version: "0.1.0",
+    description: "Connect standards, outcomes, objectives, activities and assessments.",
+    category: "optional", group: "planning", phase: 5, status: "planned", dependencies: ["courses"],
+    permissions: ["db"], dataOwned: ["standards_frameworks", "outcome_links"], enabledByDefault: false,
+    capabilities: ["Configurable standards frameworks", "Find uncovered or repeated objectives", "Visual alignment reports"],
+  },
+  {
+    id: "library", name: "Resource Library", shortName: "Library", icon: "Library", version: "0.1.0",
+    description: "Textbooks, papers, slides, media and links — with citation metadata like a reference manager.",
+    category: "optional", group: "teaching", phase: 2, status: "planned", dependencies: [],
+    permissions: ["db", "files", "network"], dataOwned: ["resources", "resource_tags", "citations", "collections"], enabledByDefault: true,
+    capabilities: ["Folders, tags, collections and full-text search", "Paste a DOI or URL to capture citation metadata", "Cite references inside lessons and presentations", "Duplicate detection and previews"],
+  },
+  {
+    id: "students", name: "Students & Classroom", shortName: "Students", icon: "Users", version: "0.1.0",
+    description: "Rosters, attendance, groups, participation and observations — kept private and local.",
+    category: "optional", group: "teaching", phase: 4, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "student-records"], dataOwned: ["students", "enrollments", "attendance", "groups", "observations"], enabledByDefault: false,
+    capabilities: ["CSV / Excel roster import", "Attendance and participation tracking", "Random groups and group rotation", "Retention and deletion controls"],
+  },
+  {
+    id: "assessments", name: "Assessments & Grading", shortName: "Grading", icon: "ClipboardCheck", version: "0.1.0",
+    description: "Question bank, exams, rubrics and a per-course gradebook with dashboards.",
+    category: "optional", group: "teaching", phase: 4, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "student-records"], dataOwned: ["questions", "assessments", "rubrics", "grades", "grade_categories"], enabledByDefault: true,
+    capabilities: ["Question bank with randomized exams", "Weighted categories, custom scales and rubrics", "Grade sheet + dashboard inside every course", "Grade distribution and item analysis"],
+  },
+  {
+    id: "substitute", name: "Substitute Teacher Mode", shortName: "Substitute", icon: "UserRoundCheck", version: "0.1.0",
+    description: "One-click substitute packets without exposing unnecessary student data.",
+    category: "optional", group: "teaching", phase: 5, status: "planned", dependencies: ["lessons"],
+    permissions: ["db", "files"], dataOwned: ["substitute_packets"], enabledByDefault: false,
+    capabilities: ["Class info, schedule, activities and materials", "Privacy-safe export"],
+  },
+  {
+    id: "documents", name: "Documents & Presentations", shortName: "Documents", icon: "Presentation", version: "0.1.0",
+    description: "Syllabi, handouts, slides, infographics, posters and printables.",
+    category: "optional", group: "create", phase: 5, status: "planned", dependencies: ["lessons"],
+    permissions: ["db", "files", "ai"], dataOwned: ["documents", "presentations", "slides"], enabledByDefault: true,
+    capabilities: ["Lesson → Presentation → Handout → Activities → Assessment", "Slide editor with PPTX import/export", "Infographics, posters, printables and illustrations", "PDF / DOCX / PPTX export"],
+  },
+  {
+    id: "concept-maps", name: "Concept Map Builder", shortName: "Concept Maps", icon: "Workflow", version: "0.1.0",
+    description: "Visual maps of concepts, linked to chapters and outcomes.",
+    category: "optional", group: "create", phase: 5, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["concept_maps", "concept_nodes", "concept_edges"], enabledByDefault: false,
+    capabilities: ["Nodes, links and hierarchies", "Attach references and descriptions", "Export as image and PDF"],
+  },
+  {
+    id: "differentiation", name: "Differentiated Instruction", shortName: "Differentiation", icon: "SlidersHorizontal", version: "0.1.0",
+    description: "Separate, editable adaptations of a lesson for different levels.",
+    category: "optional", group: "create", phase: 5, status: "planned", dependencies: ["lessons"],
+    permissions: ["db", "ai"], dataOwned: ["lesson_adaptations"], enabledByDefault: false,
+    capabilities: ["Simplified and advanced versions", "Alternative activities and assessments", "Original lesson always preserved"],
+  },
+  {
+    id: "ai-assistant", name: "AI Teaching Assistant", shortName: "AI Assistant", icon: "Sparkles", version: "0.1.0",
+    description: "Optional, provider-independent assistant: Claude, OpenAI, Gemini, local models or custom.",
+    category: "optional", group: "ai", phase: 3, status: "planned", dependencies: [],
+    permissions: ["ai", "network"], dataOwned: ["ai_providers", "ai_task_routes", "ai_usage"], enabledByDefault: true,
+    capabilities: ["Context-aware: knows the course, lesson and level", "Per-task provider and model routing", "AI content always labelled and editable", "Student data never sent automatically"],
+    navHidden: true,
+  },
+  {
+    id: "research-to-lesson", name: "Research-to-Lesson", shortName: "Research → Lesson", icon: "FlaskConical", version: "0.1.0",
+    description: "Turn scientific papers into lessons, journal-club guides and case studies.",
+    category: "optional", group: "ai", phase: 3, status: "planned", dependencies: ["ai-assistant", "library"],
+    permissions: ["ai", "files", "db"], dataOwned: ["paper_analyses"], enabledByDefault: false,
+    capabilities: ["Extract question, methods, results and findings", "Authors' findings kept separate from AI explanation", "Citations preserved, never fabricated"],
+  },
+  {
+    id: "textbook-to-curriculum", name: "Textbook-to-Curriculum", shortName: "Textbook → Curriculum", icon: "BookOpenText", version: "0.1.0",
+    description: "Propose units, sequences and lessons from a textbook — you approve every change.",
+    category: "optional", group: "ai", phase: 3, status: "planned", dependencies: ["ai-assistant", "courses"],
+    permissions: ["ai", "files", "db"], dataOwned: ["curriculum_proposals"], enabledByDefault: false,
+    capabilities: ["Detect chapters, headings and key concepts", "Suggest units and class sessions", "Teacher review before anything is created"],
+  },
+  {
+    id: "quality-reviewer", name: "Lesson Quality Reviewer", shortName: "Quality Review", icon: "BadgeCheck", version: "0.1.0",
+    description: "Constructive review of objectives, alignment, timing and engagement.",
+    category: "optional", group: "ai", phase: 3, status: "planned", dependencies: ["lessons"],
+    permissions: ["ai", "db"], dataOwned: ["lesson_reviews"], enabledByDefault: false,
+    capabilities: ["Objective measurability and Bloom's balance", "Objective–activity–assessment alignment", "Recommendations only — never auto-edits"],
+  },
+  {
+    id: "analytics", name: "Analytics & Reports", shortName: "Analytics", icon: "ChartColumn", version: "0.1.0",
+    description: "Coverage, teaching hours, performance, attendance and semester comparisons.",
+    category: "optional", group: "insights", phase: 6, status: "planned", dependencies: ["courses"],
+    permissions: ["db"], dataOwned: ["saved_reports"], enabledByDefault: false,
+    capabilities: ["Curriculum and preparation progress", "Grade and attendance analytics", "Export to PDF, DOCX and XLSX"],
+  },
+  {
+    id: "portfolio", name: "Teaching Portfolio", shortName: "Portfolio", icon: "Award", version: "0.1.0",
+    description: "Collect your teaching record and generate professional portfolio documents.",
+    category: "optional", group: "insights", phase: 5, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["portfolio_items"], enabledByDefault: false,
+    capabilities: ["Courses taught, strategies and reflections", "Professional development records", "Portfolio document generation"],
+  },
+  {
+    id: "workspace", name: "Personal Workspace", shortName: "Workspace", icon: "StickyNote", version: "0.1.0",
+    description: "Notes, research ideas, to-dos and checklists — linked to courses and lessons.",
+    category: "optional", group: "workspace", phase: 2, status: "planned", dependencies: [],
+    permissions: ["db"], dataOwned: ["notes", "todos", "checklists"], enabledByDefault: true,
+    capabilities: ["Notes with links to any course, lesson or document", "To-dos, reminders and checklists", "Drafts and archive"],
+  },
+  {
+    id: "packages", name: "Course Packages", shortName: "Packages", icon: "PackageOpen", version: "0.1.0",
+    description: "Export and import whole courses, units or question banks as portable files.",
+    category: "optional", group: "workspace", phase: 6, status: "planned", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["package_imports"], enabledByDefault: false,
+    capabilities: ["Validation and import preview", "Conflict resolution — never silent overwrites", "No account or cloud required"],
+  },
+  {
+    id: "community", name: "Community Library", shortName: "Community", icon: "Globe", version: "0.1.0",
+    description: "Optional future exchange of lesson plans and resources between teachers.",
+    category: "future", group: "workspace", phase: 6, status: "planned", dependencies: ["packages"],
+    permissions: ["network"], dataOwned: [], enabledByDefault: false,
+    capabilities: ["Built on portable packages", "Entirely optional — never required"],
+  },
+  {
+    id: "module-manager", name: "Module Manager", shortName: "Modules", icon: "Blocks", version: "0.1.0",
+    description: "Enable, disable and arrange the modules in your workspace.",
+    category: "core", group: "system", phase: 1, status: "preview", dependencies: [],
+    permissions: ["db"], dataOwned: ["module_state"], enabledByDefault: true,
+    capabilities: ["Enable / disable without losing data", "Dependency warnings", "Reorder the sidebar"],
+  },
+  {
+    id: "settings", name: "Settings", icon: "Settings", version: "0.1.0",
+    description: "Appearance, AI providers, storage, backups, privacy and shortcuts.",
+    category: "core", group: "system", phase: 1, status: "preview", dependencies: [],
+    permissions: ["db", "files"], dataOwned: ["settings"], enabledByDefault: true,
+    capabilities: ["Themes and sidebar", "AI provider keys in the OS keychain", "Backups and restore", "Privacy controls"],
+  },
+];
+
+export const MODULE_MAP: Record<string, ModuleManifest> = Object.fromEntries(MODULES.map((m) => [m.id, m]));
+
+export function getModule(id: string): ModuleManifest | undefined {
+  return MODULE_MAP[id];
+}
+
+export const GROUP_LABELS: Record<SidebarGroup, string> = {
+  home: "Home",
+  planning: "Planning",
+  teaching: "Teaching",
+  create: "Create",
+  ai: "AI tools",
+  insights: "Insights",
+  workspace: "Workspace",
+  system: "System",
+};
+
+export const GROUP_ORDER: SidebarGroup[] = ["home", "planning", "teaching", "create", "ai", "insights", "workspace", "system"];
+
+/** Enabled modules that depend on `id` (used to warn before disabling). */
+export function dependentsOf(id: string, enabled: Set<string>): ModuleManifest[] {
+  return MODULES.filter((m) => enabled.has(m.id) && m.dependencies.includes(id));
+}
+
+/** Dependencies of `id` that are currently disabled. */
+export function missingDependencies(id: string, enabled: Set<string>): ModuleManifest[] {
+  const m = MODULE_MAP[id];
+  if (!m) return [];
+  return m.dependencies.filter((d) => !enabled.has(d)).map((d) => MODULE_MAP[d]).filter((x): x is ModuleManifest => !!x);
+}

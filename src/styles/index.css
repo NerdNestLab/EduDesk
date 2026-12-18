@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Dark is the default theme; light is opt-in via data-theme="light" on <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+/* ---------- Design tokens ---------- */
+:root,
+[data-theme="dark"] {
+  --ed-bg-app: #0a1124;
+  --ed-bg-sidebar: #0b142d;
+  --ed-bg-surface: #101b38;
+  --ed-bg-surface-2: #15224a;
+  --ed-bg-hover: #1a2a57;
+  --ed-bg-input: #0c1630;
+  --ed-border: #1d2b52;
+  --ed-border-strong: #2a3c6d;
+  --ed-text: #e6ecf8;
+  --ed-text-muted: #9aa8c7;
+  --ed-text-subtle: #6b7a9e;
+  --ed-accent: #3b82f6;
+  --ed-accent-hover: #2563eb;
+  --ed-accent-soft: rgb(59 130 246 / 0.15);
+  --ed-accent-fg: #ffffff;
+  --ed-spark: #22d3ee;
+  --ed-success: #22c55e;
+  --ed-warning: #f59e0b;
+  --ed-danger: #ef4444;
+  --ed-info: #38bdf8;
+  --ed-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --ed-scrollbar: #24355f;
+  --ed-icon-paper: #e2e8f0;
+  --ed-icon-edge: transparent;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --ed-bg-app: #f3f6fb;
+  --ed-bg-sidebar: #ffffff;
+  --ed-bg-surface: #ffffff;
+  --ed-bg-surface-2: #f0f3fa;
+  --ed-bg-hover: #e8edf8;
+  --ed-bg-input: #ffffff;
+  --ed-border: #e1e6f0;
+  --ed-border-strong: #c9d2e4;
+  --ed-text: #0e1733;
+  --ed-text-muted: #4b587a;
+  --ed-text-subtle: #7a86a3;
+  --ed-accent: #2563eb;
+  --ed-accent-hover: #1d4ed8;
+  --ed-accent-soft: rgb(37 99 235 / 0.1);
+  --ed-accent-fg: #ffffff;
+  --ed-spark: #0891b2;
+  --ed-success: #16a34a;
+  --ed-warning: #d97706;
+  --ed-danger: #dc2626;
+  --ed-info: #0284c7;
+  --ed-shadow: 0 10px 30px -14px rgb(15 23 51 / 0.25);
+  --ed-scrollbar: #c9d2e4;
+  --ed-icon-paper: #f8fafc;
+  --ed-icon-edge: #94a3b8;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-app: var(--ed-bg-app);
+  --color-sidebar: var(--ed-bg-sidebar);
+  --color-surface: var(--ed-bg-surface);
+  --color-surface-2: var(--ed-bg-surface-2);
+  --color-hover: var(--ed-bg-hover);
+  --color-input: var(--ed-bg-input);
+  --color-line: var(--ed-border);
+  --color-line-strong: var(--ed-border-strong);
+  --color-fg: var(--ed-text);
+  --color-muted: var(--ed-text-muted);
+  --color-subtle: var(--ed-text-subtle);
+  --color-accent: var(--ed-accent);
+  --color-accent-hover: var(--ed-accent-hover);
+  --color-accent-soft: var(--ed-accent-soft);
+  --color-accent-fg: var(--ed-accent-fg);
+  --color-spark: var(--ed-spark);
+  --color-success: var(--ed-success);
+  --color-warning: var(--ed-warning);
+  --color-danger: var(--ed-danger);
+  --color-info: var(--ed-info);
+  --shadow-pop: var(--ed-shadow);
+  --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", monospace;
+}
+
+/* ---------- Base ---------- */
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--ed-bg-app);
+  color: var(--ed-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+  overflow: hidden;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ed-scrollbar) transparent;
+}
+::selection {
+  background: var(--ed-accent-soft);
+}
+:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+@keyframes ed-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.ed-fade-in {
+  animation: ed-fade-in 160ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-fade-in { animation: none; }
+}

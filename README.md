@@ -1,0 +1,58 @@
+# EduDesk
+
+**A local-first, modular teaching management studio** for K–12 teachers and university professors: courses and curriculum, lesson planning, calendar, resources, assessments, students and an optional, provider-independent AI assistant, all on your own computer.
+
+> **Status: Milestone 1, local data.** The desktop app saves everything to a SQLite database on your computer, with automatic backups, crash recovery and a first-run setup. The browser tab (`npm run dev`) is an interface preview that saves nothing. Details and next steps: `docs/09-initial-implementation-plan.md` §9.3.1.
+
+## Run it
+
+Requirements: Node 20+ and npm. The desktop build also needs the Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+```bash
+npm install
+npm run dev          # interface in the browser at http://localhost:1420
+npm run tauri:dev    # the real desktop window (Tauri)
+npm run tauri:build  # platform installer in src-tauri/target/release/bundle
+npm test             # frontend unit tests;  cd src-tauri && cargo test  for the database layer
+```
+
+Your workspace lives in the app data folder (on Windows `%APPDATA%\org.edudesk.desktop`), with backups in its `backups` folder. Set `EDUDESK_DATA_DIR` to use a different folder.
+
+Useful keys: `Ctrl K` search / command palette · `Ctrl B` sidebar · `Ctrl J` AI panel · `Alt ←` back.
+
+## What's in the preview
+
+| Area | Works now |
+|---|---|
+| Shell | Collapsible sidebar driven by the module registry, favourites and recent items, contextual toolbar, command palette, notifications, AI side panel (no provider yet: it says so) |
+| Themes | Dark (default), light and match-system; design tokens in `src/styles/index.css` |
+| Module Manager | Enable/disable optional modules, dependency warnings, drag to reorder the sidebar, per-module permissions and owned data |
+| Dashboard | Today's classes, week schedule, deadlines, preparation progress, coverage, grading, recent documents; **Customize** to move, resize, hide and add widgets |
+| Courses | Course cards by term, Master course library, duplicate/archive, tabs: Overview · Curriculum (copy a unit to another course) · Lessons · Grades (editable grade sheet + distribution charts) |
+| Lesson Planner | Objectives with Bloom levels, the seven lesson sections, and a visual timeline with durations, presets and an over-time warning; undo/redo |
+| Planned modules | Each shows its scope, phase and data, and can be disabled |
+
+## Project layout
+
+```
+brand/            logo (edudesk-icon.svg = concept D), earlier concepts, preview pages
+docs/             01–09 architecture, database, module, AI and UI specifications, roadmap, plan
+src/
+  core/modules/   module manifest types + registry of all 23 modules
+  core/data/      domain types, sample seed, preview data store (replaced by Tauri/SQLite in M1)
+  core/state/     UI preferences, toolbar context
+  components/     design-system components, Logo, Icon, Dialog
+  shell/          AppShell, Sidebar, Toolbar, RightPanel, CommandPalette
+  modules/        dashboard, courses, lessons, module-manager, settings, planned
+src-tauri/        Rust backend (Tauri 2)
+```
+
+Milestone 1 moves this toward the full structure in `docs/04-project-structure.md` (a `DataPort` interface with memory and Tauri adapters, Rust crates for the database, backups and commands).
+
+## Principles
+
+Local-first and offline · modules can be turned off without losing data · AI optional and provider-independent (Claude, OpenAI, Gemini, local models, custom) · AI drafts labelled and never overwrite your work · student data never sent anywhere automatically · no account required.
+
+## License
+
+MIT, see [LICENSE](LICENSE). EduDesk itself is free; AI providers may charge for their own API usage, and local models are a free alternative.

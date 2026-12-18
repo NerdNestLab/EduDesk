@@ -1,0 +1,200 @@
+mod backup;
+mod commands;
+mod db;
+mod error;
+mod models;
+mod repo;
+mod state;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{Manager, RunEvent};
+
+use models::Health;
+use state::{AppState, Paths};
+
+/// Default hours between automatic backups (setting `backup.intervalHours`; 0 turns them off).
+const DEFAULT_BACKUP_HOURS: f64 = 6.0;
+/// Skip the on-exit backup when any backup is younger than this.
+const EXIT_BACKUP_THROTTLE_MIN: i64 = 30;
+
+/// Marker in `app_meta` while EduDesk runs; still present at start-up = the last session crashed.
+const SESSION_KEY: &str = "session_open";
+
+fn open_state(app: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
+    // EDUDESK_DATA_DIR keeps the workspace in another folder (portable installs, testing).
+    let data_dir = match std::env::var_os("EDUDESK_DATA_DIR") {
+        Some(dir) if !dir.is_empty() => std::path::PathBuf::from(dir),
+        _ => app.path().app_data_dir()?,
+    };
+    let logs_dir = app.path().app_log_dir()?;
+    let backups_dir = data_dir.join("backups");
+    std::fs::create_dir_all(&backups_dir)?;
+    let db_path = data_dir.join("edudesk.db");
+    let mut health = Health::default();
+    let opened = db::open(&db_path, |conn, from| {
+        backup::create(conn, &backups_dir, "pre_migration", Some(format!("Before upgrading from schema v{from}"))).map(|_| ())
+    })
+    .map(|(conn, report)| {
+        log::info!("database ready at {} (created: {}, migrated from: {:?})", db_path.display(), report.created, report.migrated_from);
+        health.unclean_shutdown = repo::get_meta(&conn, SESSION_KEY).ok().flatten().is_some();
+        if health.unclean_shutdown {
+            log::warn!("the previous session did not shut down normally");
+        }
+        // Integrity check on every start: fast at this size, and a damaged file must never be written to.
+        if let Some(problem) = backup::integrity_problem(&conn) {
+            log::error!("integrity check failed: {problem}");
+            health.read_only_reason = Some(format!(
+                "the database failed its integrity check ({problem}). Restore a backup in Settings → Storage & backups."
+            ));
+        } else {
+            let _ = repo::set_meta(&conn, SESSION_KEY, &db::now());
+            if repo::get_meta(&conn, "created_with_version").ok().flatten().is_none() {
+                let _ = repo::set_meta(&conn, "created_with_version", env!("CARGO_PKG_VERSION"));
+            }
+        }
+        conn
+    });
+    if let Err(e) = &opened {
+        log::error!("could not open the database at {}: {e}", db_path.display());
+    }
+    Ok(AppState::new(
+        Paths {
+            data_dir,
+            db_path,
+            backups_dir,
+            logs_dir,
+        },
+        opened,
+        health,
+    ))
+}
+
+/// Log panics (with location) to the log file before the default handler runs.
+fn install_panic_logger() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default(info);
+    }));
+}
+
+fn backup_interval_hours(st: &AppState) -> f64 {
+    st.with_conn(|c| repo::get_setting(c, "backup.intervalHours"))
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(DEFAULT_BACKUP_HOURS)
+}
+
+/// Background thread: an automatic backup at start-up when the last one is older than the
+/// interval, then again every interval while EduDesk runs.
+fn start_backup_scheduler(st: Arc<AppState>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(15));
+        loop {
+            let hours = backup_interval_hours(&st);
+            // Never back up (and rotate away good copies) while the database is damaged.
+            if hours > 0.0 && st.health().read_only_reason.is_none() {
+                let due = match backup::last_backup_at(&st.paths.backups_dir) {
+                    None => true,
+                    Some(at) => (chrono::Utc::now() - at).num_minutes() as f64 >= hours * 60.0,
+                };
+                if due {
+                    let result =
+                        st.with_conn(|c| backup::create(c, &st.paths.backups_dir, "auto", None));
+                    match result {
+                        Ok(_) => {
+                            if let Err(e) = backup::rotate(&st.paths.backups_dir) {
+                                log::warn!("backup rotation failed: {e}");
+                            }
+                        }
+                        Err(e) => log::error!("automatic backup failed: {e}"),
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    });
+}
+
+fn on_exit(st: &AppState) {
+    if st.health().read_only_reason.is_some() {
+        return;
+    }
+    // A normal shutdown: clear the crash marker.
+    let _ = st.with_conn(|c| repo::delete_meta(c, SESSION_KEY));
+    if backup_interval_hours(st) <= 0.0 {
+        return;
+    }
+    if let Some(at) = backup::last_backup_at(&st.paths.backups_dir)
+        && (chrono::Utc::now() - at).num_minutes() < EXIT_BACKUP_THROTTLE_MIN
+    {
+        return;
+    }
+    match st.with_conn(|c| backup::create(c, &st.paths.backups_dir, "on_exit", None)) {
+        Ok(_) => {
+            let _ = backup::rotate(&st.paths.backups_dir);
+        }
+        Err(e) => log::error!("backup on exit failed: {e}"),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    install_panic_logger();
+    let app = tauri::Builder::default()
+        // Must be first: a second launch focuses the running window instead of opening the database twice.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_log::Builder::default()
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Info
+                } else {
+                    log::LevelFilter::Warn
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let st = Arc::new(open_state(app.handle())?);
+            start_backup_scheduler(st.clone());
+            app.manage(st);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::workspace_load,
+            commands::workspace_apply,
+            commands::workspace_import,
+            commands::workspace_mark_initialized,
+            commands::sample_remove,
+            commands::drafts_save,
+            commands::drafts_clear,
+            commands::settings_set,
+            commands::modules_save,
+            commands::nav_save,
+            commands::data_info,
+            commands::backup_list,
+            commands::backup_create,
+            commands::backup_set_pinned,
+            commands::backup_delete,
+            commands::backup_restore,
+            commands::open_folder,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building EduDesk");
+
+    app.run(|handle, event| {
+        if let RunEvent::Exit = event
+            && let Some(st) = handle.try_state::<Arc<AppState>>()
+        {
+            on_exit(&st);
+        }
+    });
+}

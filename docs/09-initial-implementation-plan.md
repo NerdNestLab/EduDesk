@@ -1,0 +1,129 @@
+# 09 Initial Implementation Plan
+
+## 9.1 Packages
+
+**npm runtime**
+
+| Package | Purpose |
+|---|---|
+| `react`, `react-dom` (19) | UI |
+| `@tauri-apps/api` (2) | `invoke`, `isTauri`, events, channels |
+| `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-log`, `@tauri-apps/plugin-opener` | File dialogs, logging, external links (M1) |
+| `react-router` (7) | `createHashRouter` (safe under the custom protocol) |
+| `zustand` | UI/workspace state |
+| `@tanstack/react-query` | Async data cache plus invalidation from `db:changed` |
+| `radix-ui` | Accessible primitives |
+| `cmdk` | Command palette |
+| `lucide-react` | Icon set |
+| `clsx`, `tailwind-merge`, `class-variance-authority` | Styling utilities |
+| `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` | Sidebar, tree, timeline, dashboard drag-and-drop |
+| `react-resizable-panels` | Shell panels |
+| `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-placeholder` | Lesson section editors |
+| `recharts` | Dashboard and grade charts |
+| `@tanstack/react-table`, `@tanstack/react-virtual` | Lessons table, grade grid preview |
+| `zod` | Config schemas, form validation |
+| `react-hook-form`, `@hookform/resolvers` | Forms |
+| `date-fns` | Dates |
+| `ulid` | IDs in the memory adapter |
+| `sonner` | Toasts |
+| `i18next`, `react-i18next` | i18n |
+| `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | Offline fonts |
+
+**npm dev**: `vite`, `@vitejs/plugin-react`, `typescript`, `tailwindcss` (v4), `@tailwindcss/vite`, `@tauri-apps/cli`, `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `@playwright/test`, `@axe-core/playwright`, `eslint`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`, `eslint-plugin-boundaries`, `prettier`, `prettier-plugin-tailwindcss`. Add `@wdio/cli`, `@wdio/local-runner` and `@wdio/mocha-framework` in M1, plus `cargo install tauri-driver`.
+
+**Cargo** (M1 unless noted)
+
+| Crate | Purpose |
+|---|---|
+| `tauri` 2, `tauri-build` | Shell (M0) |
+| `tauri-plugin-log`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, `tauri-plugin-window-state` | Platform features (log and window-state already in M0) |
+| `serde`, `serde_json` | DTOs |
+| `rusqlite` (`bundled`, `backup`, `serde_json`) | SQLite with FTS5/JSON1 |
+| `r2d2`, `r2d2_sqlite` | Reader pool |
+| `rusqlite_migration` | `user_version` migrations |
+| `thiserror`, `anyhow` (internal) | Errors |
+| `ulid`, `time` (or `chrono`) | IDs, timestamps |
+| `specta`, `tauri-specta`, `specta-typescript` | Typed TS bindings |
+| `tokio`, `tokio-util` | Jobs, cancellation |
+| `sha2`, `hex` | Backup checksums |
+| `once_cell` | Catalog static |
+| `log` | Logging facade |
+| dev: `tempfile`, `pretty_assertions` | Tests |
+| P2/P3: `zip`, `csv`, `calamine`, `rrule`, `reqwest` (rustls, stream), `keyring`, `async-trait`, `eventsource-stream`, `wiremock`, `docx-rs`, `typst` | Later milestones |
+
+## 9.2 Milestone 0: Brand and UI shell preview
+
+The memory adapter used here is **temporary**. It exists only so the interface can be reviewed. It is loaded only when `isTauri()` is false **and** `import.meta.env.DEV` is true, or when `VITE_PREVIEW_DATA=1`. A persistent status-bar badge reads **"Preview data — not saved"**. Its data is seeded and in-memory, and resets on reload by design. Milestone 1 replaces it for all real use.
+
+| # | Step | Key files | Verify |
+|---|---|---|---|
+| 0.1 | Scaffold: `npm create tauri-app@latest . -- --template react-ts --manager npm`. Set identifier **`org.edudesk.desktop`** (avoid a `.app` suffix, which macOS bundles object to), product name, window 1280×800 with minimum 1024×680. Run `git init`. Add MIT LICENSE, README, `.editorconfig`, Prettier, ESLint flat config, and TS strict (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`). Add `@/` alias. | `package.json`, `vite.config.ts`, `tsconfig.json`, `src-tauri/tauri.conf.json` | `npm run dev` serves in the browser; `npm run tauri dev` opens a window |
+| 0.2 | Tailwind v4 (`@tailwindcss/vite`), fonts, `tokens.css` with the full dark/light token sets, `ThemeProvider` (dark default, System option, no flash), CSP in `tauri.conf.json` | `src/design-system/tokens.css`, `theme/*` | Toggle themes; check contrast with the axe Playwright spec |
+| 0.3 | **Brand**: concept A/B/C SVGs, `Logo`/`LogoMark` components, dev-only `/__dev/brand` board (sizes 16–512, both themes). After the user chooses, run `npx tauri icon src-tauri/icons/app-icon.png` (1024 px export) and set the favicon. | `src/assets/brand/*`, `design-system/brand/*`, `app/dev/BrandBoard.tsx` | User picks a concept; the window, taskbar and favicon show it |
+| 0.4 | Design-system primitives (Radix + cva) and the `/__dev/components` gallery | `design-system/components/*` | Gallery renders both themes; keyboard focus is visible everywhere |
+| 0.5 | Module system: `catalog/modules.json` (all 23), `types.ts`, `registry.ts`, `resolver.ts` (plan enable/disable, cycle check), manifests for all modules (planned ones are metadata only) | `src/core/module-system/*`, `src/modules/*/manifest.ts` | Vitest: dependency closure, dependents, core lock, no cycles, catalog ↔ manifest consistency |
+| 0.6 | Data port: `port.ts` interfaces (settings, modules, academic, courses, curriculum, lessons, templates, outcomes, nav, search, backups), `types.ts` DTOs shaped like the future Rust structs (camelCase), memory adapter with realistic seed data (2026–27 year, 2 terms, 4 courses mixing university and Grade 8, 1 master course, units → lessons with sections, objectives, timeline and outcomes, grade-preview data), `bootstrap.ts` adapter selection, TanStack Query hooks | `src/data/**` | Vitest **contract suite** `port.contract.ts` runs against the memory adapter. The same scenarios are mirrored as Rust tests in M1. |
+| 0.7 | Shell: `AppLayout` (resizable panels), Sidebar (groups from enabled modules, favorites, recent, collapse, drag-and-drop reorder), Toolbar (breadcrumbs, contextual New/Undo/Redo/Export from the contribution registry, SaveStatus, AI toggle, notifications popover, theme toggle, workspace menu with academic-year switcher), RightPanel, StatusBar, CommandPalette (navigate, create, entity search), shortcuts service + help overlay, per-route error boundaries | `src/shell/**`, `core/services/shortcuts.ts`, `undo.ts` | Playwright: Ctrl+K opens and navigates; Ctrl+B collapses; disabling a module removes it from the sidebar |
+| 0.8 | Dashboard with widgets (Today, Upcoming, Prep progress chart, Recent, Quick actions, Deadlines) and Customize mode (layout in settings) | `modules/dashboard/**` | Widgets render from seed data; layout survives in-session navigation |
+| 0.9 | Courses: list by term + **Master Courses** section + Archived filter; create/edit dialog (color, icon, level); course detail with **Overview, Curriculum (tree, drag-and-drop, context menu, Copy/Move to course, Build-from-Master split view), Lessons, Outcomes, Grades (Preview)** | `modules/courses/**`, `modules/lesson-planner/tabs/LessonsTab.tsx`, `modules/assessments/tabs/GradesTab.tsx` | Copying a master unit into a course shows provenance ("from Master: Biology"); tree is keyboard-operable |
+| 0.10 | Lesson Planner: header, section outline, TipTap section editors, objectives with Bloom chips, **timeline dock** with drag-resize and over-time warning, template picker (built-in templates from seed) | `modules/lesson-planner/**` | Adding components past the planned duration shows the amber overflow and banner; editing works with keyboard only |
+| 0.11 | Module Manager (filters, cards, details sheet, enable/disable plan dialogs, sidebar order) and Settings pages (Appearance and Profile functional; Data & Backups shows "Available in the desktop app" in browser preview; AI shows a Phase 3 status card) | `modules/settings/**` | Disabling Lesson Planner warns about dependents and hides the Lessons tab; re-enabling restores it with data intact |
+| 0.12 | States and polish: empty, loading and error states on every screen; tooltips; context menus; i18n keys; reduced motion | — | `tests/e2e/a11y.spec.ts` passes (no serious or critical axe violations, both themes) |
+| 0.13 | **Review gate**: produce a screenshot set (dark and light) plus a short walkthrough; collect feedback; iterate | — | User approves the look and organization before M1 starts |
+
+## 9.3 Milestone 1: Local persistence
+
+| # | Step | Key files | Verify |
+|---|---|---|---|
+| 1.1 | Cargo workspace: `crates/core`; add dependencies; `AppState`; `AppError`; tauri-specta builder exporting `bindings.ts` in debug; CI check that bindings are current | `src-tauri/src/{lib,state,error,bindings}.rs` | `cargo build`; bindings generated |
+| 1.2 | Paths and data root (`location.json`), DB open with pragmas, writer mutex and reader pool, `0001_foundation.sql`, `migrations.lock`, pre-migration backup, single-instance plugin, `session.lock` | `crates/core/src/db/*`, `paths.rs`, `migrations/*` | `cargo test migrations`: fresh DB → v1; `foreign_key_check` is clean |
+| 1.3 | Idempotent seeding: `module_state` rows from the catalog using the onboarding preset; built-in templates | `services/seed.rs` | Running seed twice changes nothing |
+| 1.4 | Repos and commands: settings, modules (`modules_plan_change`, `modules_apply_plan`), academic years/terms, courses (CRUD, archive, soft delete/restore, `course_duplicate`), curriculum (tree, create, rename, move, reorder, `curriculum_copy_to_course` with provenance), lessons (aggregate get/update, sections, objectives, components), templates, outcomes and links, favorites/recent, `search_query` + indexer, drafts | `crates/core/src/repo/*`, `services/*`, `src-tauri/src/commands/*` | Rust integration tests mirror the TS contract suite scenario by scenario |
+| 1.5 | `TauriAdapter` implementing `DataPort` via the bindings; `db:changed` → query invalidation; `AppError` mapping; release builds tree-shake the memory adapter | `src/data/adapters/tauri/*` | The same UI works unchanged in `tauri dev`; edits persist across restart |
+| 1.6 | Backups: `VACUUM INTO`, sidecars, GFS rotation, scheduler jobs (startup, interval, exit), "Backup now", list, pin, delete, **restore flow** with validation and `pre_restore` backup; Settings → Data UI | `crates/core/src/backup/*`, `commands/backup.rs`, `modules/settings/pages/Data.tsx` | `cargo test backup_restore`: write → backup → mutate → restore → data matches; a corrupted backup is rejected |
+| 1.7 | Crash recovery: lock detection, `quick_check`, drafts recovery dialog, read-only mode for a newer schema or corruption; panic hook and logs | `backup/recovery.rs`, `shell/overlays/RecoveryDialog.tsx` | Kill the process mid-edit and relaunch; the recovery dialog offers the draft |
+| 1.8 | Onboarding (first run): teaching context → module preset → create academic year/terms → optional "Load sample course" (written to the DB and flagged as sample, removable in one click) | `app/onboarding/*` | A fresh profile reaches the dashboard in under 2 minutes |
+| 1.9 | CI: GitHub Actions matrix (windows-latest, macos-latest, ubuntu-22.04) running lint, `tsc`, vitest, Playwright (browser), `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `tauri build` artifacts; WebdriverIO smoke on Windows and Linux | `.github/workflows/*`, `tests/desktop/*` | Green pipeline; installers downloadable |
+
+### 9.3.1 Milestone 1 status (2026-12-18)
+
+Done: 1.2 (open, pragmas, migrations, pre-migration backup, single-instance), 1.3 (first-run sample workspace, flagged `is_sample` and removable in one step; re-running is a no-op), 1.4 for the entities the current UI edits (settings, module state, years/terms, courses + outcomes, units/chapters/lessons with objectives, sections and timeline, weekly schedule, deadlines, favorites/recent), 1.5 (desktop data layer), 1.6 (backups: `VACUUM INTO` + sidecar, GFS rotation, start-up/interval/exit scheduler, Back up now, pin, delete, validated restore with `pre_restore` safety copy, Settings → Storage & backups). 15 Rust tests cover migrations, round trips, batch rollback, sample removal, backup → mutate → restore, corrupted-backup rejection and rotation.
+
+Deliberate simplifications (revisit when they start to hurt):
+- **One connection behind a mutex** instead of writer + reader pool: plenty for a single teacher's workspace and keeps writes strictly ordered.
+- **Own `user_version` runner** (`src-tauri/src/db.rs`, migrations in `src-tauri/migrations/`) instead of `rusqlite_migration`; **hand-written typed `invoke` wrappers** (`src/core/data/backend.ts`) instead of tauri-specta (risk 1's fallback).
+- **Write-behind queue** (`src/core/data/persist.ts`): the Zustand store stays the UI's read model; each action queues a full upsert of the changed entity, coalesced and flushed ~0.4 s later as one transaction; a refused batch reloads the workspace from the database and raises a notification. Pending writes are flushed when the window closes.
+- The schema in `0001_foundation.sql` follows §3.3's conventions but uses the UI's vocabulary (course `name`, levels, component kinds) and only the tables in use; outcome links, templates, drafts and FTS search come with their features.
+- Grade sheets remain a labelled preview (not saved) until the Assessments module; the browser tab (`npm run dev`) remains a labelled, unsaved interface preview.
+
+**Completed later the same day (1.7–1.9):**
+- **1.7 Crash recovery.** Migration `0002_drafts.sql` adds a `drafts` journal: every queued change is written there within ~60 ms, and the save that applies it deletes the draft in the same transaction. After a crash the start-up shows *Recover unsaved changes?* (recover or discard, with confirmation). An `app_meta.session_open` marker detects an unclean shutdown; `PRAGMA quick_check` runs on every start and a damaged file opens **read-only** (writes refused with `read_only`, red banner, no automatic backups that could rotate good copies away). A workspace that cannot be opened at all (damaged, or a newer schema) gets a screen listing backups to restore, which works with no open database (the current file is kept as a raw `pre_restore` copy first). Panics are logged; logs can be opened from Settings. Pages sit behind an error boundary. Verified in the desktop app by killing the process mid-typing: the draft held the 20 unsaved characters and recovery wrote them back.
+- **1.8 Onboarding.** First run shows a four-step setup (teaching level and optional name → module preset with dependencies added → school year with semesters / terms / quarters / none and editable dates → sample courses or empty workspace) instead of importing the sample automatically. The sample year and terms are labelled "(sample)". `workspace_import` no longer marks the workspace initialised; only the end of setup does, so a setup that fails part-way runs again. Profile (name, level) is editable in Settings → Appearance. `EDUDESK_DATA_DIR` can point the app at another data folder (portable use, testing).
+- **1.9 CI.** `.github/workflows/ci.yml`: frontend job (`tsc`, vitest, build) and a Windows/macOS/Ubuntu Rust job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`), plus unsigned installers for `main`. Locally: 19 Rust tests, 6 vitest tests, clippy clean. Not yet run on GitHub (the project is not in a repository yet); Playwright and WebdriverIO smoke tests are still to come.
+
+Not yet: Trash/delete operations, moving the data folder (`location.json`), desktop smoke tests in CI.
+
+## 9.4 Risks and open decisions
+
+| # | Item | Recommendation / mitigation |
+|---|---|---|
+| 1 | `tauri-specta` maturity across Tauri 2 minor versions | Pin versions. Fallback is `ts-rs` for DTOs plus hand-written invoke wrappers; the `DataPort` boundary isolates the UI either way. |
+| 2 | **macOS WKWebView and Tailwind v4** (needs Safari 16.4+ CSS features) | Set `minimumSystemVersion` to 13.3, or fall back to Tailwind v3 if older macOS support matters. **Decide before M0.2.** |
+| 3 | Linux WebKitGTK performance and quirks | Test the grid, TipTap and drag-and-drop on Ubuntu each milestone; avoid heavy `backdrop-filter` effects. |
+| 4 | Linux keychain unavailable (no Secret Service) | Detect it, warn, and offer a session-only key; never write plaintext keys. |
+| 5 | Memory adapter drifting from Rust behavior | Shared contract scenarios; the adapter is deleted from release builds and frozen after M1. |
+| 6 | Rich-text storage format | ProseMirror JSON plus a `content_text` shadow (recommended). Markdown export comes via a TipTap serializer in M4. |
+| 7 | Custom title bar (toolbar merged into the title bar) | Defer to after M1; native decorations first, because of macOS traffic lights and Linux window managers. |
+| 8 | Encryption at rest for student data | Decide in P4: optional SQLCipher (`bundled-sqlcipher`, migrated via `sqlcipher_export`) plus an app passphrase. |
+| 9 | PDF engine | Typst (embedded) for exports; pdfium versus `lopdf` for text extraction (pdfium is more accurate but needs a bundled binary). Decide in P2. |
+| 10 | Grade grid component | TanStack Table + virtual (recommended, accessible) versus Glide Data Grid (canvas, faster, weaker a11y). Decide in P4. |
+| 11 | Citation rendering | Store CSL-JSON; render with `citation-js` (webview) or `hayagriva` (Rust/Typst). Decide in M3. |
+| 12 | Code signing (Windows SmartScreen, macOS notarization) | Needed before public release; budget for certificates in P6, unsigned builds until then. |
+| 13 | Scope creep from 23 modules | Strict phase gates; planned modules exist only as catalog entries and status cards until their milestone. |
+
+### Critical Files for Implementation
+- `catalog\modules.json`
+- `src\core\module-system\types.ts`
+- `src\data\port.ts`
+- `src\design-system\tokens.css`
+- `src-tauri\crates\core\migrations\0001_foundation.sql`
