@@ -11,6 +11,7 @@ use super::keys::{self, Storage};
 use super::run::{self, AiEvent, AiRequest, Payload, RunMeta};
 use super::store::{self, AiSettings, Profile, Proposal, Route, UsageRow};
 use super::{AiError, DataClass, Locality, ModelInfo, TASKS, providers};
+use super::{analysis, sources};
 use crate::error::{AppError, AppResult, invalid};
 use crate::state::AppState;
 
@@ -319,4 +320,118 @@ pub fn ai_proposal_decide(
     decision: String,
 ) -> AppResult<()> {
     state.with_write(|c| store::decide_proposal(c, &id, &decision))
+}
+
+// ── AI modules (Milestone 6) ─────────────────────────────────────────
+
+/// Read a library file page by page (the first time only) and describe it: page count, printed
+/// page numbers, chapters found. Reading a large PDF takes a few seconds, off the database lock.
+#[tauri::command]
+pub async fn ai_source_prepare(
+    state: State<'_, Arc<AppState>>,
+    resource_id: String,
+) -> AppResult<sources::SourceInfo> {
+    let blob = state.with_conn(|c| sources::blob_of(c, &resource_id))?;
+    if !blob.split {
+        let path = crate::library::blob_path(
+            &crate::library::files_dir(&state.paths.data_dir),
+            &blob.sha256,
+            &blob.ext,
+        );
+        let ext = blob.ext.clone();
+        let read = tauri::async_runtime::spawn_blocking(move || crate::extract::pages(&path, &ext))
+            .await
+            .map_err(|e| AppError::Unavailable(format!("background task failed: {e}")))?;
+        let (kind, pages) = match read {
+            Ok(x) => x,
+            Err(e) => {
+                return Err(AppError::Validation(format!(
+                    "EduDesk could not read this file: {e}."
+                )));
+            }
+        };
+        state.with_write(|c| sources::store_pages(c, &blob.sha256, kind, &pages))?;
+    }
+    state.with_conn(|c| sources::info(c, &resource_id))
+}
+
+/// Printed page number of the file's first page minus one; `None` = automatic.
+#[tauri::command]
+pub fn ai_source_set_offset(
+    state: State<'_, Arc<AppState>>,
+    resource_id: String,
+    offset: Option<i64>,
+) -> AppResult<sources::SourceInfo> {
+    if offset.is_some_and(|o| !(-100..=100_000).contains(&o)) {
+        return invalid("That page number is out of range.");
+    }
+    state.with_write(|c| {
+        let n = c.execute(
+            "UPDATE resources SET page_offset = ?2 WHERE id = ?1",
+            rusqlite::params![resource_id, offset],
+        )?;
+        if n == 0 {
+            return Err(AppError::NotFound("library item".into()));
+        }
+        Ok(())
+    })?;
+    state.with_conn(|c| sources::info(c, &resource_id))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageText {
+    pub page: u32,
+    pub label: String,
+    pub text: String,
+}
+
+/// The stored text of some pages, to check a quotation by eye.
+#[tauri::command]
+pub fn ai_source_pages(
+    state: State<'_, Arc<AppState>>,
+    resource_id: String,
+    from: u32,
+    to: u32,
+) -> AppResult<Vec<PageText>> {
+    if to < from || to - from > 20 {
+        return invalid("Pick at most 20 pages at a time.");
+    }
+    state.with_conn(|c| {
+        let blob = sources::blob_of(c, &resource_id)?;
+        let info = sources::info(c, &resource_id)?;
+        Ok(sources::pages(c, &blob.sha256, from, to)?
+            .into_iter()
+            .map(|(page, text)| PageText {
+                page,
+                label: sources::label(&info.page_kind, page, info.offset),
+                text,
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+pub fn ai_analyses(
+    state: State<'_, Arc<AppState>>,
+    kind: String,
+    resource_id: Option<String>,
+    lesson_id: Option<String>,
+) -> AppResult<Vec<analysis::Analysis>> {
+    state.with_conn(|c| analysis::list(c, &kind, resource_id.as_deref(), lesson_id.as_deref()))
+}
+
+#[tauri::command]
+pub fn ai_analysis(state: State<'_, Arc<AppState>>, id: String) -> AppResult<analysis::Analysis> {
+    state.with_conn(|c| analysis::get(c, &id))
+}
+
+/// Mark an analysis applied (the teacher created lessons from it) or discarded.
+#[tauri::command]
+pub fn ai_analysis_status(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    status: String,
+) -> AppResult<()> {
+    state.with_write(|c| analysis::set_status(c, &id, &status))
 }

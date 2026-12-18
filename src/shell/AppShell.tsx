@@ -22,6 +22,9 @@ import { WorkspacePage } from "@/modules/workspace/WorkspacePage";
 import { ModuleManagerPage } from "@/modules/module-manager/ModuleManagerPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { PlannedModulePage } from "@/modules/planned/PlannedModulePage";
+import { ResearchToLessonPage } from "@/modules/ai-modules/ResearchToLessonPage";
+import { TextbookToCurriculumPage } from "@/modules/ai-modules/TextbookToCurriculumPage";
+import { LessonReviewerPage } from "@/modules/ai-modules/LessonReviewerPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -31,6 +34,9 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   calendar: CalendarPage,
   library: LibraryPage,
   workspace: WorkspacePage,
+  "research-to-lesson": ResearchToLessonPage,
+  "textbook-to-curriculum": TextbookToCurriculumPage,
+  "quality-reviewer": LessonReviewerPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

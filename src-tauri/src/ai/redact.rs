@@ -23,6 +23,10 @@ static PHONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\+?\(?\d[\d\s()\-]
 static ID: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(?:[A-Za-z]{1,3}-?\d{5,10}|\d{7,10})\b").unwrap());
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}").unwrap());
+// "12 (1981) 721": volume, year, page in a reference. Area codes in brackets have 3 digits or
+// start with 0, so a bracketed year never hides a phone number.
+static CITED_YEAR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\((?:1[5-9]|20)\d\d\)").unwrap());
 
 /// Map common accented Latin letters to their base letter, one character for one character.
 fn fold_char(c: char) -> char {
@@ -73,7 +77,7 @@ impl RedactState {
 
 fn is_phone(m: &str) -> bool {
     let digits = m.chars().filter(char::is_ascii_digit).count();
-    if !(9..=15).contains(&digits) || DATE.is_match(m) {
+    if !(9..=15).contains(&digits) || DATE.is_match(m) || CITED_YEAR.is_match(m) {
         return false;
     }
     // ISBN-13 (978/979 prefix) is a book number, not a phone number.
@@ -308,7 +312,7 @@ mod tests {
 
     #[test]
     fn dates_dois_isbns_and_ordinary_numbers_survive() {
-        let text = "Due 2026-12-18 at 09:00. doi:10.1126/science.175.4023.720, ISBN 978-1-947172-52-4, 50 min, 3.14159, pp. 720-731, year 1972.";
+        let text = "Due 2026-12-18 at 09:00. doi:10.1126/science.175.4023.720, ISBN 978-1-947172-52-4, 50 min, 3.14159, pp. 720-731, year 1972. J Cell Biol 12 (1981) 721.";
         let (out, st) = run(&[], text);
         assert_eq!(out, text);
         assert_eq!(st.count, 0);

@@ -162,6 +162,7 @@ fn request(prompt: &str) -> AiRequest {
         profile_id: None,
         model: None,
         allow_student_data: false,
+        analysis: None,
     }
 }
 

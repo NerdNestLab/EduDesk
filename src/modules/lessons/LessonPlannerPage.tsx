@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import {
+  BadgeCheck,
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
   Redo2, Search, Sparkles, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
@@ -191,6 +192,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const toggleFavorite = useUI((s) => s.toggleFavorite);
   const libraryOn = useUI((s) => s.enabledModules.includes("library"));
   const [exporting, setExporting] = useState(false);
+  const reviewerOn = useUI((s) => s.enabledModules.includes("quality-reviewer"));
   // Where the cursor was last in the lesson text: citations are inserted there.
   const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
   const [citeKey, setCiteKey] = useState<keyof LessonSections>("content");
@@ -229,9 +231,10 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
         { id: "export", label: "Export as PDF or Word", icon: FileDown, onClick: () => setExporting(true) },
+        ...(reviewerOn ? [{ id: "review", label: "Review this lesson", icon: BadgeCheck, onClick: () => navigate("quality-reviewer", { lessonId }) }] : []),
       ] : [],
     },
-    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo],
+    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo, reviewerOn],
   );
 
   // Ctrl+Z / Ctrl+Y outside text fields (text fields keep their native undo).

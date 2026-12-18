@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ExternalLink, FileWarning, FolderOpen, LoaderCircle, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { BookOpenText, ExternalLink, FileWarning, FlaskConical, FolderOpen, LoaderCircle, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Field, IconButton, inputClass, textareaClass } from "@/components/ui";
 import { api, errorMessage, isDesktop, type LibraryInfo } from "@/core/data/backend";
@@ -31,9 +31,12 @@ export function ResourceDetail({ resource, style, onStyle, onClose }: {
   const allTags = useWorkspace((s) => s.resources).flatMap((r) => r.tags);
   const saveResources = useWorkspace((s) => s.saveResources);
   const navigate = useUI((s) => s.navigate);
+  const enabled = useUI((s) => s.enabledModules);
   const [editing, setEditing] = useState(false);
   const [looking, setLooking] = useState(false);
   const r = resource;
+  // AI modules work from the file's text: offered for stored files EduDesk can read.
+  const readable = isDesktop && !!r.blob && r.blob.textStatus !== "none" && enabled.includes("ai-assistant");
   const save = (patch: Partial<Resource>) => saveResources([{ ...r, ...patch }]);
   const citation = citationOf(r);
   const usedIn = lessons.filter((l) => l.resources.some((x) => x.resourceId === r.id));
@@ -89,6 +92,18 @@ export function ResourceDetail({ resource, style, onStyle, onClose }: {
             <Button icon={looking ? LoaderCircle : RefreshCw} disabled={!isDesktop || looking} onClick={() => void lookup()}
               title="Fill in the citation from the DOI or web address">
               {looking ? "Looking up…" : r.citation ? "Look up again" : "Look up details"}
+            </Button>
+          )}
+          {readable && enabled.includes("research-to-lesson") && (
+            <Button icon={FlaskConical} title="Research → Lesson: a lesson, journal-club guide or case study from this paper"
+              onClick={() => navigate("research-to-lesson", { resourceId: r.id })}>
+              Make a lesson
+            </Button>
+          )}
+          {readable && enabled.includes("textbook-to-curriculum") && (
+            <Button icon={BookOpenText} title="Textbook → Curriculum: units and class sessions from this book"
+              onClick={() => navigate("textbook-to-curriculum", { resourceId: r.id })}>
+              Plan units
             </Button>
           )}
         </div>

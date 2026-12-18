@@ -307,6 +307,81 @@ fn rtf_text(rtf: &str) -> String {
 }
 
 /// Collapse runs of spaces, keep line breaks, cap the length.
+/// How a document's text is divided for page references.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageKind {
+    /// Real pages (PDF).
+    Pages,
+    /// Numbered parts of about [`PART_CHARS`] characters (documents without pages).
+    Parts,
+    /// No text.
+    None,
+}
+
+impl PageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PageKind::Pages => "pages",
+            PageKind::Parts => "parts",
+            PageKind::None => "none",
+        }
+    }
+}
+
+/// Size of a part for documents without pages.
+pub const PART_CHARS: usize = 3_000;
+/// Most pages read from one file (a 2,000-page PDF is cut there).
+pub const MAX_PAGES: usize = 2_000;
+
+/// The text of a file page by page (PDF) or in numbered parts (everything else with text).
+pub fn pages(path: &Path, ext: &str) -> Result<(PageKind, Vec<String>), String> {
+    if ext == "pdf" {
+        let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+        if len > MAX_EXTRACT_BYTES {
+            return Err("too large to read".into());
+        }
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let pages = match std::panic::catch_unwind(move || {
+            pdf_extract::extract_text_from_mem_by_pages(&bytes)
+        }) {
+            Ok(Ok(p)) => p,
+            Ok(Err(e)) => return Err(format!("unreadable PDF ({e})")),
+            Err(_) => return Err("unreadable PDF".into()),
+        };
+        let pages: Vec<String> = pages.iter().take(MAX_PAGES).map(|p| tidy(p)).collect();
+        if pages.iter().all(|p| p.trim().is_empty()) {
+            // A scanned PDF: pages but no text layer.
+            return Ok((PageKind::None, Vec::new()));
+        }
+        return Ok((PageKind::Pages, pages));
+    }
+    match extract(path, ext)? {
+        Extracted::NoText => Ok((PageKind::None, Vec::new())),
+        Extracted::Text(t) if t.trim().is_empty() => Ok((PageKind::None, Vec::new())),
+        Extracted::Text(t) => Ok((PageKind::Parts, split_parts(&t, PART_CHARS))),
+    }
+}
+
+/// Split text into parts of about `size` characters, at line ends.
+pub fn split_parts(text: &str, size: usize) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    for line in text.lines() {
+        if !cur.is_empty() && cur.chars().count() + line.chars().count() > size {
+            parts.push(std::mem::take(&mut cur));
+            if parts.len() >= MAX_PAGES {
+                return parts;
+            }
+        }
+        cur.push_str(line);
+        cur.push('\n');
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur);
+    }
+    parts
+}
+
 fn tidy(text: &str) -> String {
     let mut out = String::with_capacity(text.len().min(MAX_TEXT_CHARS * 4));
     let mut chars = 0usize;

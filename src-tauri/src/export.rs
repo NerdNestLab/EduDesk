@@ -603,6 +603,50 @@ mod tests {
         );
     }
 
+    /// AI modules cite pages: a long PDF must come back page by page, in order.
+    #[test]
+    fn pdfs_are_read_back_page_by_page() {
+        let blocks: Vec<Block> = (1..=120)
+            .map(|i| Block::Paragraph {
+                runs: vec![Run {
+                    text: format!(
+                        "Paragraph number {i} about membrane transport and osmosis in cells."
+                    ),
+                    ..Default::default()
+                }],
+            })
+            .collect();
+        let pdf = to_pdf(&Document {
+            title: "Long".into(),
+            subtitle: None,
+            meta: vec![],
+            blocks,
+            paper: Paper::A4,
+        })
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("edudesk-pages-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("long.pdf");
+        std::fs::write(&path, &pdf).unwrap();
+        let (kind, pages) = crate::extract::pages(&path, "pdf").unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(kind, crate::extract::PageKind::Pages);
+        assert!(pages.len() >= 3, "{} pages", pages.len());
+        let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat(&pages[0]).contains("Paragraph number 1 about"));
+        assert!(!flat(&pages[0]).contains("Paragraph number 120 about"));
+        assert!(flat(pages.last().unwrap()).contains("Paragraph number 120 about"));
+        // Every paragraph is on exactly one page.
+        for i in [1, 40, 80, 120] {
+            let needle = format!("Paragraph number {i} about");
+            assert_eq!(
+                pages.iter().filter(|p| flat(p).contains(&needle)).count(),
+                1,
+                "{needle}"
+            );
+        }
+    }
+
     #[test]
     fn pdfs_are_laid_out_with_the_text() {
         let pdf = to_pdf(&sample()).unwrap();

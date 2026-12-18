@@ -423,6 +423,17 @@ API keys are not in the database (OS keychain, see `docs/adr/0005-ai-gateway.md`
 
 `lesson_sections.origin` and `lesson_objectives.origin` (`human` / `ai` / `ai_edited`, since v1) are now written from the lesson editor.
 
+## 3.3e AI modules schema: `migrations/0008_ai_modules.sql` (Milestone 6)
+
+Decisions in `docs/adr/0006-ai-modules.md`.
+
+| Table / column | Key columns |
+|---|---|
+| `resource_pages` | `blob_sha256` (FK `file_blobs`, ON DELETE CASCADE), `page` (1-based index in the file), `text`; PK (`blob_sha256`, `page`), WITHOUT ROWID. Filled on first analysis, shared by duplicate files |
+| `file_blobs.page_kind` | `pages` (PDF pages) / `parts` (other documents in ~3,000-character parts) / `none` (no text layer); NULL until read |
+| `resources.page_offset` | printed number of the file's first page minus one, set by the teacher; NULL means "from the citation's page range, else 0" |
+| `ai_analyses` | `kind` (paper / textbook / review), `run_id`, `resource_id`, `lesson_id`, `course_id`, `title`, `options_json` (page range, mode, source label), `content_json` (the parsed reply with its checks), `status` (ready / applied / discarded), `created_at`, `updated_at`; indexed by resource, lesson and course |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).
