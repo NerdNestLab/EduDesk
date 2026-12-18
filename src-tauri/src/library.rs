@@ -461,7 +461,9 @@ pub fn remove_unused_files(conn: &Connection, data_dir: &Path) -> AppResult<usiz
     let unused: Vec<(String, String)> = conn
         .prepare(
             "SELECT sha256, ext FROM file_blobs
-             WHERE sha256 NOT IN (SELECT blob_sha256 FROM resources WHERE blob_sha256 IS NOT NULL)",
+             WHERE sha256 NOT IN (SELECT blob_sha256 FROM resources WHERE blob_sha256 IS NOT NULL)
+               AND sha256 NOT IN (SELECT sha256 FROM document_media)
+               AND sha256 NOT IN (SELECT source_sha256 FROM documents WHERE source_sha256 IS NOT NULL)",
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;

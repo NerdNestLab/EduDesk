@@ -89,10 +89,16 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "documents", name: "Documents & Presentations", shortName: "Documents", icon: "Presentation", version: "0.1.0",
-    description: "Syllabi, handouts, slides, infographics, posters and printables.",
-    category: "optional", group: "create", phase: 5, status: "planned", dependencies: ["lessons"],
-    permissions: ["db", "files", "ai"], dataOwned: ["documents", "presentations", "slides"], enabledByDefault: true,
-    capabilities: ["Lesson → Presentation → Handout → Activities → Assessment", "Slide editor with PPTX import/export", "Infographics, posters, printables and illustrations", "PDF / DOCX / PPTX export"],
+    description: "Slide decks that open in PowerPoint, handouts and worksheets — from your lessons or from scratch.",
+    category: "optional", group: "create", phase: 5, status: "preview", dependencies: ["lessons"],
+    permissions: ["db", "files"], dataOwned: ["documents", "slides", "document_versions", "document_media"], enabledByDefault: true,
+    capabilities: [
+      "Lesson → presentation → handout, drafted from the lesson without AI",
+      "Slide editor: 10 layouts, 6 themes, pictures, speaker notes, hidden slides, present full-screen",
+      "PowerPoint (.pptx) export that opens in PowerPoint, Google Slides and Keynote; import of .pptx files with a report of what changed",
+      "PDF slides, 6-up handouts and speaker notes; handouts and worksheets as PDF or Word",
+      "Saved versions and the Trash",
+    ],
   },
   {
     id: "concept-maps", name: "Concept Map Builder", shortName: "Concept Maps", icon: "Workflow", version: "0.1.0",

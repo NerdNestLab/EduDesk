@@ -8,7 +8,9 @@
 use std::io::Cursor;
 use std::sync::OnceLock;
 
-use serde::Deserialize;
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
 use typst::diag::{FileError, FileResult, Severity};
 use typst::foundations::{Bytes, Datetime};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
@@ -20,17 +22,17 @@ use typst_layout::PagedDocument;
 
 use crate::error::{AppError, AppResult};
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     pub text: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Block {
     /// Level 1 or 2.
@@ -62,7 +64,7 @@ pub enum Block {
     },
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Paper {
     #[default]
@@ -118,7 +120,7 @@ impl Document {
 
 /// Fonts tried in order: Word's default and its metric twin first, then common sans fonts,
 /// then the serif font that is always built in.
-const FONTS: &[&str] = &[
+pub(crate) const FONTS: &[&str] = &[
     "Calibri",
     "Carlito",
     "Segoe UI",
@@ -350,7 +352,7 @@ pub fn to_docx(doc: &Document) -> AppResult<Vec<u8>> {
 // ───────────────────────────── PDF ─────────────────────────────
 
 /// A Typst string literal: the text can never be read as markup or code.
-fn lit(s: &str) -> String {
+pub(crate) fn lit(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
@@ -525,10 +527,12 @@ pub fn warm_up() {
     });
 }
 
+/// One Typst source plus the images it may use (by virtual path, e.g. "/media/<sha>.png").
 struct OneFile {
     library: LazyHash<Library>,
     main: FileId,
     source: Source,
+    files: HashMap<String, Bytes>,
 }
 
 impl World for OneFile {
@@ -550,10 +554,13 @@ impl World for OneFile {
     }
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         if id == self.main {
-            Ok(Bytes::from_string(self.source.clone()))
-        } else {
-            Err(FileError::AccessDenied)
+            return Ok(Bytes::from_string(self.source.clone()));
         }
+        let path = id.vpath().get_with_slash().to_string();
+        self.files
+            .get(&path)
+            .cloned()
+            .ok_or(FileError::AccessDenied)
     }
     fn font(&self, index: usize) -> Option<Font> {
         fonts().font(index)
@@ -564,13 +571,19 @@ impl World for OneFile {
 }
 
 pub fn to_pdf(doc: &Document) -> AppResult<Vec<u8>> {
+    compile_pdf(typst_source(doc), HashMap::new())
+}
+
+/// Lay out a Typst source as PDF. `files` are the only other files it can read (images).
+pub(crate) fn compile_pdf(source: String, files: HashMap<String, Bytes>) -> AppResult<Vec<u8>> {
     let path =
         VirtualPath::new("/main.typ").map_err(|e| AppError::Unavailable(format!("{e:?}")))?;
     let main = FileId::unique(RootedPath::new(VirtualRoot::Project, path));
     let world = OneFile {
         library: LazyHash::new(Library::builder().build()),
         main,
-        source: Source::new(main, typst_source(doc)),
+        source: Source::new(main, source),
+        files,
     };
     let fail = |diags: &[typst::diag::SourceDiagnostic]| {
         let msg = diags

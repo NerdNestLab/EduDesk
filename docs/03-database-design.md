@@ -66,7 +66,7 @@ erDiagram
   RUBRIC_CRITERION ||--o{ RUBRIC_LEVEL : has
   ASSESSMENT }o--o| RUBRIC : uses
   DOCUMENT ||--o{ DOC_VERSION : versions
-  PRESENTATION ||--o{ SLIDE : has
+  DOCUMENT ||--o{ SLIDE : "has (presentations)"
   LESSON ||--o{ DOCUMENT : derives
   NOTE ||--o{ ENTITY_LINK : links
   TODO ||--o{ ENTITY_LINK : links
@@ -480,6 +480,17 @@ Decisions in `docs/adr/0009-gradebook.md`. Scores are student records: `grade_sc
 | `grade_columns` | `course_id`, `category_id` (SET NULL), `assessment_id` (SET NULL; unique when set: one column per assessment), `rubric_id` (SET NULL), `title`, `short_title`, `max_points` (> 0, ≤ 10,000), `due_on`, `counts`, `extra_credit`, `position` |
 | `grade_scores` | PK (`column_id`, `student_id`), `points` (NULL when missing, excused or not entered), `status` ('' / missing / excused), `late`, `comment`, `updated_at`. WITHOUT ROWID; an empty cell has no row |
 | `grade_rubric_scores` | PK (`column_id`, `student_id`, `criterion_id`), `level_id`; criterion and level cascade from the rubric. WITHOUT ROWID |
+
+## 3.3i Documents schema: `migrations/0012_documents.sql` (Milestone 10)
+
+Decisions in `docs/adr/0010-documents-presentations.md`. The `PRESENTATION` entity of the diagram above is merged into `documents.kind`: decks and printables share one table. Documents are teaching material, not student records (no privacy lock). All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `documents` | `course_id` (CASCADE; NULL = shared), `lesson_id` (SET NULL), `kind` (presentation / handout / worksheet / printable), `title`, `theme_id`, `paper`, `body_json` (printables: the export `Block` list), `source` (manual / lesson / import / sample / deck), `source_name`, `source_sha256` (the imported original in `file_blobs`), `source_hash` (the lesson text it was made from), `slide_count`, `revision` (a save must name the current one), `is_sample`, `deleted_at` (Trash) |
+| `slides` | `document_id` (CASCADE), `position`, `layout`, `content_json` (named boxes: text paragraphs or a picture), `notes`, `hidden` |
+| `document_versions` | `document_id` (CASCADE), `label`, `reason` (manual / before_restore), `snapshot_json` (title, theme, paper, slides, body) |
+| `document_media` | PK (`document_id`, `sha256`): pictures used by the document or its versions, so unused-file cleanup keeps them |
 
 ## 3.4 Migration strategy
 

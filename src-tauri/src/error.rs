@@ -28,6 +28,9 @@ pub enum AppError {
     /// The AI gateway refused or failed a request; the code says why (see `ai::AiError`).
     #[error("{1}")]
     Ai(&'static str, String),
+    /// Someone else saved the same thing first (the window reloads it).
+    #[error("{0}")]
+    Conflict(String),
 }
 
 impl AppError {
@@ -43,6 +46,7 @@ impl AppError {
             AppError::ReadOnly(_) => "read_only",
             AppError::Offline(_) => "offline",
             AppError::Ai(code, _) => code,
+            AppError::Conflict(_) => "conflict",
         }
     }
 }

@@ -30,6 +30,7 @@ pub enum Kind {
     Question,
     Assessment,
     Rubric,
+    Document,
 }
 
 impl Kind {
@@ -47,6 +48,7 @@ impl Kind {
             "question" => Kind::Question,
             "assessment" => Kind::Assessment,
             "rubric" => Kind::Rubric,
+            "document" => Kind::Document,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -60,6 +62,7 @@ impl Kind {
             Kind::Question => Some("questions"),
             Kind::Assessment => Some("assessments"),
             Kind::Rubric => Some("rubrics"),
+            Kind::Document => Some("documents"),
             _ => None,
         }
     }
@@ -124,7 +127,7 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
             "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
             params![id, ts],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
             &format!(
                 "UPDATE {} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
                 kind.table().expect("own table")
@@ -256,6 +259,7 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         ),
         ("assessment", "x.title", "assessments"),
         ("rubric", "x.title", "rubrics"),
+        ("document", "x.title", "documents"),
     ] {
         items.extend(
             conn.prepare(&format!(
@@ -309,7 +313,7 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
             "UPDATE notes SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
             &format!(
                 "UPDATE {} SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -400,7 +404,7 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM notes WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
             &format!(
                 "DELETE FROM {} WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -441,7 +445,7 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
     n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM resources WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM notes WHERE deleted_at < ?1", [cutoff])?;
-    for table in ["assessments", "questions", "rubrics"] {
+    for table in ["assessments", "questions", "rubrics", "documents"] {
         n += tx.execute(
             &format!("DELETE FROM {table} WHERE deleted_at < ?1"),
             [cutoff],
@@ -466,7 +470,8 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM notes WHERE deleted_at < ?1)
               + (SELECT count(*) FROM questions WHERE deleted_at < ?1)
               + (SELECT count(*) FROM assessments WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM rubrics WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM rubrics WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM documents WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)
