@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to EduDesk. Dates are in YYYY-MM-DD.
+
+## Unreleased: Milestone 5, AI Gateway (2026-12-18)
+
+### Added
+- **Connect an AI provider** (Settings → AI providers): Anthropic Claude, OpenAI, Google Gemini, Ollama (models on your own computer, offline) or any OpenAI-compatible endpoint (LM Studio, a school gateway…). *Save and test* checks the connection and fills in the model list. Keys go into your operating system's keychain and are never shown again; EduDesk only shows their last four characters. AI stays optional: with no provider, every part of EduDesk works as before.
+- **AI assistant panel** (Ctrl J): ask about the open lesson or course, with replies appearing as they are written and a Stop button. Suggested starters on a lesson: measurable objectives, an exit ticket, a group activity, a review of the plan. Errors say what to do next (open AI settings, try again).
+- **See what will be sent.** Before the first request of each kind (or every request, if you choose), a dialog shows the provider and model, whether the text leaves your computer, exactly what is included and what was left out and why, and the full text.
+- **Private names.** Names on your private list (students, parents, colleagues) are replaced with placeholders such as [NAME_1] before any request leaves your computer, in any capitalisation or accents and also by first or last name alone; e-mail addresses, phone numbers and ID numbers are replaced too. Replies show the real names again. Student records are never sent to providers on the internet.
+- **AI suggestions on lessons.** *Suggest* on learning objectives and the sparkle button on each lesson section ask the assistant for a draft. It arrives as a suggestion card on the lesson: *Insert*, *Replace* (asks first) or *Discard*. Nothing is written into your lesson until you accept it, and Ctrl+Z undoes it. Text from AI is labelled *AI draft*, then *AI-assisted* once you edit it.
+- **Task routing**: choose a provider and model per task, a fallback when it fails, and "local only" for tasks that must never go over the internet.
+- **Usage and cost**: tokens per day for the last 30 days, recent requests, this month's estimated cost against an optional monthly budget, and an editable price table. The log keeps counts and timings only, never what you asked or what came back.
+
+### Changed
+- Database schema v7 (`0007_ai.sql`): `ai_profiles`, `ai_routes`, `ai_usage`, `ai_proposals`, `ai_private_terms`. Lesson sections and objectives now save where their text came from (the `origin` column from v1). Upgrading takes a `pre_migration` backup first (tested on a copy of a v6 workspace).
+- Dialogs now open over the whole window even from the side panel, and their close button sits at the right.
+
+## Milestone 4, Templates, Import/Export & Workspace (2026-12-18)
+
+### Added
+- **Export lessons to PDF and Word.** The lesson toolbar's *Export* opens a dialog: PDF or Word, A4 or US Letter (preset from your region), and what to include (objectives, timeline, each lesson section, references in APA or MLA). The after-class reflection is left out unless you tick it. Choices are remembered. After saving, *Open* shows the file. PDFs are laid out on your computer (no internet needed) with a clean title block, timeline table and page numbers; Word files open for editing in Word and LibreOffice.
+- **Your own lesson templates.** *Templates* in a lesson timeline now lists *Your templates* above the built-in ones. Make a new one, copy a built-in to adjust it, or save a lesson's timeline as a template (bookmark button in the timeline). A template has named parts with their minutes (stored as proportions, so it fits any class length) and can carry starter text for the lesson sections and starter objectives, which only fill what a lesson leaves empty.
+- **Personal Workspace** (Workspace in the sidebar): notes and to-dos. Notes have a title, text, pinning and links to courses, units, lessons, library items, deadlines and calendar events; they are saved as you type, searchable from the command palette and go to the Trash. To-dos have optional due dates (overdue ones in red), links, and Undo when deleted. Lessons and courses show their linked notes and to-dos in a *Notes & to-dos* card.
+- **CSV import and export** (Settings → Import & export). Export lessons, deadlines, to-dos, library references or courses for Excel, LibreOffice or Google Sheets. Import lessons (into a course, with units created by name), deadlines and to-dos from a spreadsheet: columns are recognised by name in any order, comma, semicolon or tab separated; a preview lists every row and its problem, if any, before anything is added. Imports only add; they never change or remove what you have.
+- **Full backup archive** (Settings → Storage & backups). *Save archive* writes the whole workspace, database and every library file, to one `.edudesk-backup` file to keep on another drive or take to another computer. *Restore from archive* checks every file's checksum and the database first, shows what the archive holds, and keeps your current workspace as a backup before replacing it.
+
+### Changed
+- Database schema v6 (`0006_workspace.sql`): `lesson_templates`, `notes`, `todos`, `entity_links` (with triggers that remove links when either side is deleted for good). Upgrading takes a `pre_migration` backup first (tested on a copy of a v3 workspace).
+- Inputs with a set width (lesson date and length, Settings fields, repeat options in events) now keep that width; before, they stretched to the full row.
+
+## Milestone 3, Resources & Files (2026-12-18)
+
+### Added
+- **Library** (Teaching → Library): books, papers, slides, worksheets, images, audio, video and links in one place, filed by course, in collections and with tags. List and grid views, sorting by date added, title, first author or year.
+- **Add files and whole folders.** Files are copied into EduDesk once, so moving or renaming the originals breaks nothing. The same file added twice (under any name) is recognised and not copied again; the import report says which resource it matches. Hidden and system files inside folders are skipped. Imports run in the background with a progress bar and a Stop button, and the app stays usable meanwhile (500 files took about ten seconds).
+- **Search inside files.** The text of PDF, Word, PowerPoint, Excel, OpenDocument, RTF, HTML, Markdown and text files is read in the background and searchable from the Library and the command palette (Ctrl K), with the matching words shown.
+- **Previews** of images, PDFs, audio, video and text in the Library. **Open file** opens a read-only copy in your usual program, so the library's copy never changes.
+- **References with citations.** Paste a DOI or a web address and press *Look up*: EduDesk asks doi.org (or reads the page's own citation tags) and fills in authors, date, title, journal, volume, pages and more. Without a connection it says so and lets you fill in the details by hand. Every resource can carry citation details, edited in a form.
+- **APA 7 and MLA 9.** References are formatted with italics and copied as text and formatted text (italics survive in Word and Google Docs).
+- **Cite in lessons.** A lesson's *References & materials* card attaches library resources with pages or sections, shows the formatted reference list (copyable), and *Cite* puts the in-text citation, e.g. "(Jinek et al., 2012, p. 817)", where the cursor was in the lesson text. Courses get a **Resources** tab; a resource shows which lessons use it.
+- The sample workspace includes five real references (Singer & Nicolson 1972, Watson & Crick 1953, Jinek et al. 2012, Hanahan & Weinberg 2011, OpenStax Biology 2e) cited in sample lessons.
+
+### Changed
+- Database schema v5 (`0005_resources.sql`): `file_blobs`, `resources`, `tags`, `resource_tags`, `collections`, `collection_items`, `lesson_resources`. Upgrading takes a `pre_migration` backup first (tested on a copy of a v3 workspace).
+- Trash covers resources (they leave lessons while in the Trash and come back on restore). Deleting a course keeps its resources, without a course. Stored files nobody uses any more are removed after a permanent delete and at start-up.
+
+## Milestone 2, Calendar (2026-12-18)
+
+### Added
+- **Calendar** (Planning → Calendar): day, week, month, semester and year views. Courses keep their colours; holidays and breaks are shaded; deadlines show as flags. Today, previous and next, and a click on any day opens it.
+- **Events that repeat.** Daily, weekly on chosen weekdays, every N weeks, monthly (by date or "the 3rd Friday"), yearly; ending on a date, after N times or never. "Until the end of term" is one click. Repeating classes skip holidays unless the event says otherwise.
+- **Change one date or the whole series.** Editing or deleting a repeating event asks: only this date, this and following, or all. Dragging a class to another time or day moves just that date. Every change has Undo.
+- **Schedule lessons by drag and drop.** The *Lessons to schedule* panel lists lessons without a date; drop one on a day, a time or a class. Dropped on a class of its course, it takes the class time and shows on that class. Moving a class moves its lesson along. Dropping a lesson back on the panel unschedules it.
+- **Dashboard from the calendar.** *Today's classes* and *This week* now show dated classes, events and scheduled lessons (with the lesson taught in each class), holidays included. On a free day *Today's classes* shows the next day with something on it.
+- **Terms and holidays.** Add and edit academic years and terms, and holidays, breaks and no-class days (moved to the Trash and restorable like everything else).
+- **Deadlines** can be created, edited and moved to the Trash from the calendar, with or without a course.
+- **Import and export .ics** (Google Calendar, Outlook, Apple Calendar). Export everything or one course; choose events, scheduled lessons, deadlines and holidays. Import shows what it will add first, can file the events under a course and treat all-day events as holidays (for a school calendar), converts time zones, honours cancelled dates, and never adds the same item twice.
+
+### Changed
+- Database schema v4 (`0004_calendar.sql`): `calendar_events` and `holidays`; every weekly schedule slot becomes a weekly repeating event for its course's term, then the old `schedule_slots` table is removed. Upgrading takes a `pre_migration` backup first.
+- Academic years and terms can now be saved from the app (checked: names, date order, the year a term belongs to). Deadlines need a title and a due date.
+- In-page drag and drop now works in the Windows app (the window no longer captures drops as files), which also fixes reordering in the Module Manager.
+
+## Milestone 1.5, Hardening (2026-12-18)
+
+### Added
+- **Trash.** Courses, units, chapters and lessons can be moved to the Trash (course cards and headers, unit and chapter rows, the lesson toolbar). Everything inside goes with them and comes back together. A toast offers **Undo** right away. **Settings → Trash** lists deleted items with what they contain and the days left, and offers Restore, Delete permanently and Empty Trash, each confirmed. A backup is taken before anything is deleted permanently. Items older than 30 days are removed at start-up, after a backup.
+- **Search inside your content.** The command palette (Ctrl K) now also searches lesson sections, objectives, timeline parts, course descriptions and outcomes, with the matching words highlighted. It works by word prefix and ignores accents. Trashed items are never shown.
+- **Built-in lesson templates.** A lesson timeline can start from seven structures: direct instruction, 5E inquiry, lecture with active breaks, lab, seminar, flipped classroom and review. They are fitted to the lesson's length in whole minutes. Replacing an existing timeline is confirmed and can be undone; lesson text, objectives and materials are never touched.
+- **About → Diagnostics.** Shows the version, database schema, SQLite version, platform, database size and contents, and read-only status. **Copy diagnostics** puts a summary on the clipboard for bug reports. It holds no names, titles or folder paths.
+
+### Changed
+- Database schema v3 (`0003_trash_search.sql`): Trash support for deadlines, indexes for the Trash, and a full-text search index. The index is kept up to date on every save and rebuilt at start-up, after a restore and after an import. Upgrading from v1 or v2 takes a `pre_migration` backup first and keeps all data (tested for every older version).
+- Counts and lists leave out trashed items: the schedule and deadlines of a trashed course are hidden until it is restored.
+
+## 0.1.0: Milestone 1, Local persistence (2026-12-18)
+
+- SQLite workspace with migrations, automatic, manual and pre-migration backups (GFS rotation), validated restore.
+- Write-behind saving with a crash journal and a recovery prompt. Integrity check at every start, read-only mode for a damaged file, and a start-up screen that can restore a backup.
+- First-run setup: teaching level, modules, school year and terms, sample or empty workspace.
+- CI for the frontend and for Rust on Windows, macOS and Linux.
+
+## Milestone 0: Brand and interface preview
+
+- Application shell, logo, theme, module catalog, dashboard, courses and curriculum, lesson planner, settings, command palette.

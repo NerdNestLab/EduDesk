@@ -2,10 +2,11 @@ import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import {
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
-  Redo2, Search, Star, Target, Trash2, Undo2, Users, Presentation, House,
+  Redo2, Search, Sparkles, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
+import { moveToTrash } from "@/core/data/trash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, Card, EmptyState, IconButton, inputClass, textareaClass } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, IconButton, inputClass, inputCls, textareaClass } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
 import type { BloomLevel, Lesson, LessonSections, LessonStatus } from "@/core/data/types";
 import { newId } from "@/core/data/ids";
@@ -13,7 +14,13 @@ import { useToolbarContext } from "@/core/state/toolbar";
 import { useUI } from "@/core/state/ui";
 import { formatDate } from "@/core/util/format";
 import { STATUS_META } from "@/modules/dashboard/widgets";
+import { showToast } from "@/shell/Toasts";
+import { ExportLessonDialog } from "./ExportLessonDialog";
+import { LessonReferences } from "./LessonReferences";
 import { LessonTimeline } from "./LessonTimeline";
+import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
+import { applyTemplate } from "@/core/data/lessonTemplates";
+import { OriginBadge, ProposalCard, useAiAvailable, useDraftWithAi, useLessonProposals } from "./AiProposals";
 
 export function LessonPlannerPage() {
   const lessonId = useUI((s) => s.route.params?.lessonId);
@@ -57,7 +64,7 @@ function LessonList({ activeId }: { activeId?: string }) {
       <div className="space-y-2 border-b border-line p-3">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={clsx(inputClass, "pl-8")} placeholder="Filter lessons…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter lessons" />
+          <input className={inputCls("pl-8")} placeholder="Filter lessons…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter lessons" />
         </div>
         <select className={inputClass} value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Course">
           <option value="all">All courses</option>
@@ -182,6 +189,15 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const pushRecent = useUI((s) => s.pushRecent);
   const favorites = useUI((s) => s.favorites);
   const toggleFavorite = useUI((s) => s.toggleFavorite);
+  const libraryOn = useUI((s) => s.enabledModules.includes("library"));
+  const [exporting, setExporting] = useState(false);
+  // Where the cursor was last in the lesson text: citations are inserted there.
+  const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
+  const [citeKey, setCiteKey] = useState<keyof LessonSections>("content");
+  const remember = (key: keyof LessonSections, el: HTMLTextAreaElement) => {
+    caret.current = { key, start: el.selectionStart, end: el.selectionEnd };
+    if (key !== citeKey) setCiteKey(key);
+  };
 
   const apply = useCallback((l: Lesson) => updateLesson(l.id, l), [updateLesson]);
   const history = useLessonHistory(lesson, apply);
@@ -190,6 +206,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
     history.record(key);
     updateLesson(lessonId, patch);
   };
+  const aiOn = useAiAvailable();
+  const { proposals, refresh: refreshProposals } = useLessonProposals(lessonId);
+  const draft = useDraftWithAi();
 
   useEffect(() => {
     if (lesson) pushRecent({ kind: "lesson", id: lesson.id, title: lesson.title, color: course?.color });
@@ -207,8 +226,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "undo", label: "Undo", icon: Undo2, shortcut: "Ctrl Z", disabled: !history.canUndo, onClick: history.undo },
         { id: "redo", label: "Redo", icon: Redo2, shortcut: "Ctrl Y", disabled: !history.canRedo, onClick: history.redo },
         { id: "dup", label: "Duplicate lesson", icon: Copy, onClick: () => { const d = duplicateLesson(lessonId); if (d) navigate("lessons", { lessonId: d.id }); } },
+        { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
-        { id: "export", label: "Export PDF / DOCX", icon: FileDown, disabled: true, reason: "available in Milestone 2", onClick: () => {} },
+        { id: "export", label: "Export as PDF or Word", icon: FileDown, onClick: () => setExporting(true) },
       ] : [],
     },
     [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo],
@@ -230,6 +250,19 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
     return <div className="p-8"><EmptyState icon={FileText} title="Lesson not found" /></div>;
   }
 
+  const cite = (text: string) => {
+    const { key, start, end } = caret.current;
+    const value = lesson.sections[key];
+    const at = start < 0 ? value.length : start;
+    const to = start < 0 ? value.length : end;
+    const before = value.slice(0, at);
+    const pad = before && !/\s$/.test(before) ? " " : "";
+    const next = `${before}${pad}${text}${value.slice(to)}`;
+    edit(`sec-${key}`, { sections: { ...lesson.sections, [key]: next } });
+    caret.current = { key, start: at + pad.length + text.length, end: at + pad.length + text.length };
+    showToast({ message: `Cited ${text} in ${SECTIONS.find((x) => x.key === key)?.label}.` });
+  };
+
   return (
     <div className="mx-auto max-w-[1100px] px-7 py-6">
       {/* Header */}
@@ -250,20 +283,20 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             Date
-            <input type="date" className={clsx(inputClass, "w-40")} value={lesson.date ? lesson.date.slice(0, 10) : ""}
+            <input type="date" className={inputCls("w-40")} value={lesson.date ? lesson.date.slice(0, 10) : ""}
               onChange={(e) => edit("date", { date: e.target.value ? new Date(`${e.target.value}T09:00:00`).toISOString() : null })} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Class duration
             <div className="flex items-center gap-1.5">
-              <input type="number" min={5} max={600} className={clsx(inputClass, "w-20")} value={lesson.durationMinutes}
+              <input type="number" min={5} max={600} className={inputCls("w-20")} value={lesson.durationMinutes}
                 onChange={(e) => edit("duration", { durationMinutes: Math.max(5, Number(e.target.value) || 5) })} />
               <span className="text-subtle">min</span>
             </div>
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Unit
-            <select className={clsx(inputClass, "w-56")} value={lesson.unitId ?? ""} onChange={(e) => edit("unit", { unitId: e.target.value || null, chapterId: null })}>
+            <select className={inputCls("w-56")} value={lesson.unitId ?? ""} onChange={(e) => edit("unit", { unitId: e.target.value || null, chapterId: null })}>
               <option value="">No unit</option>
               {units.map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
             </select>
@@ -288,9 +321,20 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           components={lesson.components}
           duration={lesson.durationMinutes}
           onChange={(components) => edit("components", { components })}
+          onApplyTemplate={(t) => edit("template", applyTemplate(lesson, t))}
         />
 
-        <Card title="Learning objectives" icon={Target} actions={<span className="text-[11px] text-subtle">Bloom's taxonomy</span>}>
+        <Card title="Learning objectives" icon={Target} actions={
+          <span className="flex items-center gap-2">
+            <span className="text-[11px] text-subtle">Bloom's taxonomy</span>
+            {aiOn && (
+              <Button size="sm" variant="ghost" icon={Sparkles}
+                onClick={() => draft(lesson, { type: "lesson_objectives", lessonId: lesson.id }, `Suggest 3 to 5 measurable learning objectives for "${lesson.title}".`)}>
+                Suggest
+              </Button>
+            )}
+          </span>
+        }>
           {lesson.objectives.length === 0 && <p className="mb-2 text-[13px] text-muted">Add measurable objectives: what should students be able to do by the end of the class?</p>}
           <ul className="space-y-1.5">
             {lesson.objectives.map((o, i) => {
@@ -310,10 +354,11 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
                   <input
                     aria-label="Objective"
                     value={o.text}
-                    onChange={(e) => edit(`obj-t-${o.id}`, { objectives: lesson.objectives.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
+                    onChange={(e) => edit(`obj-t-${o.id}`, { objectives: lesson.objectives.map((x) => (x.id === o.id ? { ...x, text: e.target.value, origin: x.origin ? "ai_edited" : undefined } : x)) })}
                     placeholder="Students will be able to…"
                     className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-[13px] text-fg outline-none hover:border-line focus:border-accent"
                   />
+                  {o.origin && <Sparkles size={12} className="shrink-0 text-spark" aria-label={o.origin === "ai" ? "AI draft" : "AI-assisted"} />}
                   <IconButton icon={Trash2} label="Remove objective" className="h-7 w-7 opacity-0 group-hover:opacity-100 hover:text-danger"
                     onClick={() => edit("objectives", { objectives: lesson.objectives.filter((x) => x.id !== o.id) })} />
                 </li>
@@ -324,23 +369,59 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
             onClick={() => edit("objectives", { objectives: [...lesson.objectives, { id: newId("ob"), text: "", bloom: "understand" }] })}>
             Add objective
           </Button>
+          {proposals.filter((p) => p.target.type === "lesson_objectives").map((p) => (
+            <ProposalCard key={p.id} proposal={p} lesson={lesson} label="Learning objectives" edit={edit} onDecided={refreshProposals} />
+          ))}
         </Card>
+
+        {libraryOn && (
+          <LessonReferences
+            courseId={lesson.courseId}
+            items={lesson.resources}
+            onChange={(resources) => edit("resources", { resources })}
+            onCite={cite}
+            citeTarget={SECTIONS.find((x) => x.key === citeKey)?.label ?? "the lesson"}
+          />
+        )}
+
+        <LinkedWorkspaceCard about={{ kind: "lesson", id: lesson.id }} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {SECTIONS.map((s) => (
-            <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined}>
+            <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined} actions={
+              <span className="flex items-center gap-1.5">
+                <OriginBadge origin={lesson.sectionOrigins?.[s.key]} />
+                {aiOn && s.key !== "reflection" && (
+                  <IconButton icon={Sparkles} label={`Draft ${s.label.toLowerCase()} with AI`} className="h-7 w-7"
+                    onClick={() => draft(lesson, { type: "lesson_section", lessonId: lesson.id, part: s.key }, `Draft the "${s.label}" section for this lesson.`)} />
+                )}
+              </span>
+            }>
               <textarea
                 aria-label={s.label}
                 className={textareaClass}
                 rows={s.key === "content" ? 6 : 4}
                 value={lesson.sections[s.key]}
                 placeholder={s.placeholder}
-                onChange={(e) => edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } })}
+                onChange={(e) => {
+                  const origin = lesson.sectionOrigins?.[s.key];
+                  edit(`sec-${s.key}`, {
+                    sections: { ...lesson.sections, [s.key]: e.target.value },
+                    ...(origin === "ai" ? { sectionOrigins: { ...lesson.sectionOrigins, [s.key]: "ai_edited" as const } } : {}),
+                  });
+                  remember(s.key, e.target);
+                }}
+                onSelect={(e) => remember(s.key, e.currentTarget)}
+                onFocus={(e) => remember(s.key, e.currentTarget)}
               />
+              {proposals.filter((p) => p.target.type === "lesson_section" && p.target.part === s.key).map((p) => (
+                <ProposalCard key={p.id} proposal={p} lesson={lesson} label={s.label} edit={edit} onDecided={refreshProposals} />
+              ))}
             </Card>
           ))}
         </div>
       </div>
+      {exporting && <ExportLessonDialog lesson={lesson} onClose={() => setExporting(false)} />}
     </div>
   );
 }
