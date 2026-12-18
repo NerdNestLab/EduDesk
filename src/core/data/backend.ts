@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
-  AcademicYear, Chapter, Course, Deadline, Lesson, ScheduleEvent, Term, Unit,
+  AcademicYear, CalendarEvent, Chapter, Course, Deadline, Holiday, Lesson, Term, Unit,
 } from "./types";
 import type { FavoriteItem, RecentItem } from "@/core/state/ui";
 
@@ -18,7 +18,8 @@ export interface WorkspaceData {
   units: Unit[];
   chapters: Chapter[];
   lessons: Lesson[];
-  schedule: ScheduleEvent[];
+  events: CalendarEvent[];
+  holidays: Holiday[];
   deadlines: Deadline[];
 }
 
@@ -46,13 +47,17 @@ export interface Health {
 }
 
 export type Op =
+  | { op: "upsertYear"; year: AcademicYear }
+  | { op: "upsertTerm"; term: Term }
   | { op: "upsertCourse"; course: Course }
   | { op: "upsertUnit"; unit: Unit }
   | { op: "upsertChapter"; chapter: Chapter }
   | { op: "upsertLesson"; lesson: Lesson }
-  | { op: "upsertDeadline"; deadline: Deadline };
+  | { op: "upsertDeadline"; deadline: Deadline }
+  | { op: "upsertEvent"; event: CalendarEvent }
+  | { op: "upsertHoliday"; holiday: Holiday };
 
-export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline";
+export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday";
 
 export interface TrashItem {
   kind: TrashKind;
@@ -66,8 +71,11 @@ export interface TrashItem {
   deletedAt: string;
 }
 
+/** Kinds the full-text index covers (calendar entries are found in the Calendar instead). */
+export type SearchKind = Exclude<TrashKind, "event" | "holiday">;
+
 export interface SearchHit {
-  kind: TrashKind;
+  kind: SearchKind;
   id: string;
   courseId: string | null;
   title: string;
@@ -140,4 +148,10 @@ export const api = {
   deleteBackup: (file: string) => invoke<void>("backup_delete", { file }),
   restoreBackup: (file: string) => invoke<BackupInfo>("backup_restore", { file }),
   openFolder: (which: "data" | "backups" | "logs") => invoke<void>("open_folder", { which }),
+  /** Ask for a file to read; null when the user cancels. */
+  openTextFile: (filterName: string, extension: string) =>
+    invoke<{ name: string; contents: string } | null>("file_open_text", { filterName, extension }),
+  /** Ask where to save, then write; returns the file name, or null when the user cancels. */
+  saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string) =>
+    invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents }),
 };

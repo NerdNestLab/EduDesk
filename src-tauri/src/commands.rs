@@ -272,3 +272,80 @@ pub async fn open_folder(app: AppHandle, state: St<'_>, which: String) -> AppRes
         .open_path(path.display().to_string(), None::<&str>)
         .map_err(|e| AppError::Unavailable(format!("could not open the folder: {e}")))
 }
+
+/// A text file the user picked (calendar import).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedFile {
+    pub name: String,
+    pub contents: String,
+}
+
+const MAX_TEXT_FILE: u64 = 20 * 1024 * 1024;
+
+/// Ask the user for a file to read (filter: one extension, e.g. "ics"). `None` when cancelled.
+#[tauri::command]
+pub async fn file_open_text(
+    app: AppHandle,
+    filter_name: String,
+    extension: String,
+) -> AppResult<Option<PickedFile>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(&filter_name, &[extension.as_str()])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}")))?;
+    if std::fs::metadata(&path)?.len() > MAX_TEXT_FILE {
+        return invalid("That file is larger than 20 MB, which is too big for a calendar file.");
+    }
+    let bytes = std::fs::read(&path)?;
+    let contents = String::from_utf8_lossy(&bytes).into_owned();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Some(PickedFile { name, contents }))
+}
+
+/// Ask where to save a text file, then write it. Returns the file name, or `None` when cancelled.
+#[tauri::command]
+pub async fn file_save_text(
+    app: AppHandle,
+    default_name: String,
+    filter_name: String,
+    extension: String,
+    contents: String,
+) -> AppResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_file_name(&default_name)
+            .add_filter(&filter_name, &[extension.as_str()])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}")))?;
+    // Write next to the target, then rename, so an existing file is never left half-written.
+    let tmp = path.with_extension("edudesk-tmp");
+    std::fs::write(&tmp, contents.as_bytes())?;
+    std::fs::rename(&tmp, &path)?;
+    log::info!("saved {}", path.display());
+    Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
+}

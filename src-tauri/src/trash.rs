@@ -4,6 +4,7 @@
 //! same `deleted_at`, so the loaders only have to check each row's own flag, and restoring the
 //! item brings back exactly what was trashed with it (not things trashed separately earlier).
 //! A trashed course hides its whole content through the course's own flag.
+//! A repeating calendar event goes to the Trash with the occurrences that were moved out of it.
 //! Items stay in the Trash for 30 days, then `purge_expired` deletes them for good.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -22,6 +23,8 @@ pub enum Kind {
     Chapter,
     Lesson,
     Deadline,
+    Event,
+    Holiday,
 }
 
 impl Kind {
@@ -32,6 +35,8 @@ impl Kind {
             "chapter" => Kind::Chapter,
             "lesson" => Kind::Lesson,
             "deadline" => Kind::Deadline,
+            "event" => Kind::Event,
+            "holiday" => Kind::Holiday,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -86,6 +91,16 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
         )?,
         Kind::Deadline => tx.execute(
             "UPDATE deadlines SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Holiday => tx.execute(
+            "UPDATE holidays SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Event => tx.execute(
+            "UPDATE calendar_events SET deleted_at = ?2
+             WHERE (id = ?1 OR series_id = ?1) AND deleted_at IS NULL
+               AND EXISTS (SELECT 1 FROM calendar_events WHERE id = ?1 AND deleted_at IS NULL)",
             params![id, ts],
         )?,
         _ => {
@@ -157,6 +172,28 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         .query_map([], row_to_item)?
         .collect::<Result<Vec<_>, _>>()?,
     );
+    // Calendar events trashed on their own (not along with their series), of live courses
+    items.extend(
+        conn.prepare(
+            "SELECT 'event', e.id, e.title, trim(c.code || ' ' || c.name), c.color,
+                    (SELECT count(*) FROM calendar_events x WHERE x.series_id = e.id AND x.deleted_at = e.deleted_at),
+                    e.deleted_at
+             FROM calendar_events e
+             LEFT JOIN courses c ON c.id = e.course_id
+             LEFT JOIN calendar_events s ON s.id = e.series_id
+             WHERE e.deleted_at IS NOT NULL AND (e.course_id IS NULL OR c.deleted_at IS NULL)
+               AND (s.id IS NULL OR s.deleted_at IS NULL OR s.deleted_at <> e.deleted_at)",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
+    items.extend(
+        conn.prepare(
+            "SELECT 'holiday', id, title, NULL, NULL, 0, deleted_at FROM holidays WHERE deleted_at IS NOT NULL",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -187,6 +224,36 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
             "UPDATE deadlines SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
+        Kind::Holiday => tx.execute(
+            "UPDATE holidays SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Event => {
+            let stamp: Option<Option<String>> = tx
+                .query_row(
+                    "SELECT deleted_at FROM calendar_events WHERE id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match stamp {
+                Some(Some(stamp)) => {
+                    let n = tx.execute(
+                        "UPDATE calendar_events SET deleted_at = NULL
+                         WHERE (id = ?1 OR series_id = ?1) AND deleted_at = ?2",
+                        params![id, stamp],
+                    )?;
+                    // A moved occurrence comes back only with its series.
+                    tx.execute(
+                        "UPDATE calendar_events SET deleted_at = NULL
+                         WHERE id = (SELECT series_id FROM calendar_events WHERE id = ?1) AND deleted_at IS NOT NULL",
+                        [id],
+                    )?;
+                    n
+                }
+                _ => 0,
+            }
+        }
         _ => {
             let stamp: Option<Option<String>> = tx
                 .query_row(
@@ -233,6 +300,14 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM deadlines WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
+        Kind::Holiday => tx.execute(
+            "DELETE FROM holidays WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Event => tx.execute(
+            "DELETE FROM calendar_events WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
         _ => tx.execute(
             "DELETE FROM curriculum_nodes WHERE id = ?1 AND kind = ?2 AND deleted_at IS NOT NULL",
             params![id, kind.node_kind()],
@@ -256,6 +331,11 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
         [cutoff],
     )?;
     n += tx.execute("DELETE FROM deadlines WHERE deleted_at < ?1", [cutoff])?;
+    n += tx.execute(
+        "DELETE FROM calendar_events WHERE deleted_at < ?1",
+        [cutoff],
+    )?;
+    n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
     if n > 0 {
         tidy_after_delete(&tx)?;
     }
@@ -268,7 +348,9 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
     Ok(conn.query_row(
         "SELECT (SELECT count(*) FROM courses WHERE deleted_at < ?1)
               + (SELECT count(*) FROM curriculum_nodes WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM deadlines WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM deadlines WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM calendar_events WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM holidays WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)
@@ -311,7 +393,7 @@ mod tests {
             d.deadlines
                 .into_iter()
                 .map(|d| d.id)
-                .chain(d.schedule.into_iter().map(|e| e.id))
+                .chain(d.events.into_iter().map(|e| e.id))
                 .collect(),
         )
     }
@@ -411,6 +493,49 @@ mod tests {
             Err(AppError::NotFound(_))
         ));
         assert!(Kind::parse("year").is_err());
+    }
+
+    #[test]
+    fn a_trashed_series_takes_its_moved_occurrences_and_comes_back_with_them() {
+        let (_d, mut conn) = open_temp();
+        let mut data = sample();
+        let mut moved = repo::tests::event("e1-x", Some("c1"));
+        moved.rrule = None;
+        moved.series_id = Some("e1".into());
+        moved.recurrence_date = Some("2026-09-07".into());
+        data.events.push(moved);
+        repo::import(&mut conn, &data, false).unwrap();
+
+        move_to_trash(&mut conn, Kind::Event, "e1").unwrap();
+        assert!(repo::load_data(&conn).unwrap().events.is_empty());
+        let items = list(&conn).unwrap();
+        assert_eq!(
+            (items.len(), items[0].kind.as_str(), items[0].contains),
+            (1, "event", 1),
+            "the moved occurrence is listed inside its series"
+        );
+        restore(&mut conn, Kind::Event, "e1").unwrap();
+        assert_eq!(repo::load_data(&conn).unwrap().events.len(), 2);
+
+        // Trashing only the moved occurrence leaves the series alone.
+        move_to_trash(&mut conn, Kind::Event, "e1-x").unwrap();
+        let d = repo::load_data(&conn).unwrap();
+        assert_eq!(
+            d.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            vec!["e1"]
+        );
+    }
+
+    #[test]
+    fn holidays_go_through_the_trash() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Holiday, "h1").unwrap();
+        assert!(repo::load_data(&conn).unwrap().holidays.is_empty());
+        restore(&mut conn, Kind::Holiday, "h1").unwrap();
+        assert_eq!(repo::load_data(&conn).unwrap().holidays.len(), 1);
+        move_to_trash(&mut conn, Kind::Holiday, "h1").unwrap();
+        assert_eq!(purge(&mut conn, None).unwrap(), 1);
     }
 
     #[test]

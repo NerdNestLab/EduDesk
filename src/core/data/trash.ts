@@ -12,8 +12,8 @@ import type { ID } from "./types";
  * In the browser preview the removal is local only and Undo puts the items back.
  */
 
-type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "schedule">;
-const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "schedule"] as const;
+type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "events" | "holidays">;
+const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "events", "holidays"] as const;
 
 /** The ids of everything that goes with the item, per slice. */
 function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<ID>> {
@@ -24,7 +24,8 @@ function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<
     s.chapters.filter((c) => out.units.has(c.unitId)).forEach((c) => out.chapters.add(c.id));
     s.lessons.filter((l) => l.courseId === id).forEach((l) => out.lessons.add(l.id));
     s.deadlines.filter((d) => d.courseId === id).forEach((d) => out.deadlines.add(d.id));
-    s.schedule.filter((e) => e.courseId === id).forEach((e) => out.schedule.add(e.id));
+    s.events.filter((e) => e.courseId === id).forEach((e) => out.events.add(e.id));
+    s.events.filter((e) => e.seriesId && out.events.has(e.seriesId)).forEach((e) => out.events.add(e.id));
   } else if (kind === "unit") {
     out.units.add(id);
     s.chapters.filter((c) => c.unitId === id).forEach((c) => out.chapters.add(c.id));
@@ -34,6 +35,12 @@ function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<
     s.lessons.filter((l) => l.chapterId === id).forEach((l) => out.lessons.add(l.id));
   } else if (kind === "lesson") {
     out.lessons.add(id);
+  } else if (kind === "event") {
+    // A series takes its moved occurrences with it.
+    out.events.add(id);
+    s.events.filter((e) => e.seriesId === id).forEach((e) => out.events.add(e.id));
+  } else if (kind === "holiday") {
+    out.holidays.add(id);
   } else {
     out.deadlines.add(id);
   }
@@ -47,10 +54,13 @@ function labelOf(s: Slices, kind: TrashKind, id: ID): string {
     case "chapter": return s.chapters.find((x) => x.id === id)?.title ?? "Chapter";
     case "lesson": return s.lessons.find((x) => x.id === id)?.title || "Untitled lesson";
     case "deadline": return s.deadlines.find((x) => x.id === id)?.title ?? "Deadline";
+    case "event": return s.events.find((x) => x.id === id)?.title ?? "Event";
+    case "holiday": return s.holidays.find((x) => x.id === id)?.title ?? "Holiday";
   }
 }
 
-export async function moveToTrash(kind: TrashKind, id: ID): Promise<void> {
+/** Move an item to the Trash. `silent` skips the toast (for items removed along with another change). */
+export async function moveToTrash(kind: TrashKind, id: ID, opts: { silent?: boolean } = {}): Promise<void> {
   const ws = useWorkspace.getState();
   const gone = affected(ws, kind, id);
   const label = labelOf(ws, kind, id);
@@ -95,5 +105,5 @@ export async function moveToTrash(kind: TrashKind, id: ID): Promise<void> {
       return;
     }
   }
-  showToast({ message: `“${label}” moved to Trash.`, action: { label: "Undo", run: () => void undo() } });
+  if (!opts.silent) showToast({ message: `“${label}” moved to Trash.`, action: { label: "Undo", run: () => void undo() } });
 }

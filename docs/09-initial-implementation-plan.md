@@ -115,6 +115,20 @@ Done (details in `CHANGELOG.md`, decisions in `docs/adr/0001-trash-search-templa
 
 Still open from the roadmap's M1.5 line: installers built and downloaded from CI (the bundle job runs on `main` and is not yet confirmed), Trash actions for deadlines in the UI (the backend supports them; the deadline editor comes with the Calendar in M2).
 
+### 9.3.3 Milestone 2 Calendar status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0002-calendar.md`):
+- **Migration 0004** (`0004_calendar.sql`): `calendar_events` (optional RRULE, `exdates`, `skip_holidays`, moved occurrences via `series_id` / `recurrence_date`, `ics_uid`) and `holidays`; weekly slots converted to weekly events for their term, `schedule_slots` dropped. Tested from v3 (`weekly_slots_become_weekly_events_for_their_term`) and on a copy of the real workspace (12 slots → 12 events, `pre_migration` backup taken).
+- **Calendar logic** in `src/core/calendar/`: dates, recurrence expansion with holidays and exceptions, series edits (this / following / all), agenda (events + scheduled lessons), ICS parse / write / import plan. 32 unit tests, including the ICS round trip and Google-style files.
+- **Calendar page** (`src/modules/calendar/`): day, week, month, semester, year views; event, deadline, terms and holidays dialogs; lessons panel with drag and drop; ICS import and export through native file dialogs (`file_open_text`, `file_save_text`).
+- **Dashboard** reads the calendar: lessons scheduled on the calendar show under *Today's classes* and *This week*.
+- Trash covers events (a series takes its moved occurrences) and holidays. Years and terms can be saved (`UpsertYear`, `UpsertTerm`).
+- Tests: 36 Rust, 51 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: upgrade, Dashboard, week view, real mouse drag of a lesson onto a class (saved with the class time), export of 31 items to .ics, re-import of the same file (0 added, 31 recognised), import of a Google-style file (time zone converted, cancelled date skipped, all-day event as holiday).
+
+Exit criteria (docs/08): lessons scheduled on the calendar show on the Dashboard ✔; ICS round trip works ✔.
+
+Not in this milestone: two-way Google / Outlook sync, automatic schedules (Auto-Planner, phase 5), deleting academic years and terms (courses point at them; needs a decision on what happens to their courses).
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

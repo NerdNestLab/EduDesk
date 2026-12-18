@@ -18,6 +18,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_trash_search",
         include_str!("../migrations/0003_trash_search.sql"),
     ),
+    (
+        "0004_calendar",
+        include_str!("../migrations/0004_calendar.sql"),
+    ),
 ];
 
 /// Schema version this build understands.
@@ -179,6 +183,72 @@ pub(crate) mod tests {
             .query_row("SELECT count(*) FROM drafts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(drafts, 0);
+    }
+
+    #[test]
+    fn weekly_slots_become_weekly_events_for_their_term() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let c = database_at_version(&path, 3);
+            c.execute_batch(
+                "INSERT INTO academic_years (id, name, start_date, end_date) VALUES ('y', '2026', '2026-08-24', '2027-05-14');
+                 INSERT INTO terms (id, academic_year_id, name, start_date, end_date) VALUES ('t', 'y', 'Fall', '2026-08-24', '2026-12-23');
+                 INSERT INTO courses (id, term_id, code, name) VALUES ('c', 't', 'BIO 201', 'Cell Biology');
+                 INSERT INTO schedule_slots (id, course_id, title, kind, weekday, start_time, end_time, room, is_sample) VALUES
+                   ('mon', 'c', 'Lecture', 'class', 1, '09:00', '09:50', 'SCI 204', 1),
+                   ('fri', 'c', 'Lab', 'lab', 5, '11:00', '12:50', NULL, 0),
+                   ('sun', NULL, 'Office hours', 'office-hours', 7, '15:00', '16:00', 'SCI 310', 0);",
+            )
+            .unwrap();
+        }
+        let (conn, _) = open(&path, |_, _| Ok(())).unwrap();
+        let rows: Vec<(String, String, String, String, String, i64)> = conn
+            .prepare("SELECT id, start_date, start_time, rrule, location, is_sample FROM calendar_events ORDER BY start_date")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let week = "FREQ=WEEKLY;UNTIL=20261223";
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "mon".into(),
+                    "2026-08-24".into(),
+                    "09:00".into(),
+                    week.into(),
+                    "SCI 204".into(),
+                    1
+                ),
+                (
+                    "fri".into(),
+                    "2026-08-28".into(),
+                    "11:00".into(),
+                    week.into(),
+                    "".into(),
+                    0
+                ),
+                // No course: it runs through the academic years on file.
+                (
+                    "sun".into(),
+                    "2026-08-30".into(),
+                    "15:00".into(),
+                    "FREQ=WEEKLY;UNTIL=20270514".into(),
+                    "SCI 310".into(),
+                    0
+                ),
+            ]
+        );
+        let gone: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'schedule_slots'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(gone, 0);
     }
 
     #[test]

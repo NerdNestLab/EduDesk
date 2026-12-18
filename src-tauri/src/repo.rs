@@ -157,24 +157,20 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
 
     let lessons = load_lessons(conn)?;
 
-    let schedule = conn
+    let events = load_events(conn)?;
+    let holidays = conn
         .prepare(
-            "SELECT s.id, s.course_id, s.title, s.kind, s.weekday, s.start_time, s.end_time, s.room, s.lesson_id
-             FROM schedule_slots s LEFT JOIN courses c ON c.id = s.course_id
-             WHERE s.course_id IS NULL OR c.deleted_at IS NULL
-             ORDER BY s.weekday, s.start_time, s.id",
+            "SELECT id, title, start_date, end_date, kind, ics_uid FROM holidays
+             WHERE deleted_at IS NULL ORDER BY start_date, id",
         )?
         .query_map([], |r| {
-            Ok(ScheduleEvent {
+            Ok(Holiday {
                 id: r.get(0)?,
-                course_id: r.get(1)?,
-                title: r.get(2)?,
-                kind: r.get(3)?,
-                day: r.get(4)?,
-                start: r.get(5)?,
-                end: r.get(6)?,
-                room: r.get(7)?,
-                lesson_id: r.get(8)?,
+                title: r.get(1)?,
+                start_date: r.get(2)?,
+                end_date: r.get(3)?,
+                kind: r.get(4)?,
+                ics_uid: r.get(5)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -205,9 +201,48 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
         units,
         chapters,
         lessons,
-        schedule,
+        events,
+        holidays,
         deadlines,
     })
+}
+
+/// Live events: not trashed, of a live course (or none), and not part of a trashed series.
+fn load_events(conn: &Connection) -> AppResult<Vec<CalendarEvent>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.course_id, e.title, e.kind, e.start_date, e.end_date, e.start_time, e.end_time,
+                e.rrule, e.exdates, e.skip_holidays, e.location, e.notes, e.series_id, e.recurrence_date,
+                e.ics_uid, e.updated_at
+         FROM calendar_events e
+         LEFT JOIN courses c ON c.id = e.course_id
+         LEFT JOIN calendar_events s ON s.id = e.series_id
+         WHERE e.deleted_at IS NULL AND (e.course_id IS NULL OR c.deleted_at IS NULL)
+           AND (e.series_id IS NULL OR s.deleted_at IS NULL)
+         ORDER BY e.start_date, e.start_time, e.id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let exdates: String = r.get(9)?;
+        Ok(CalendarEvent {
+            id: r.get(0)?,
+            course_id: r.get(1)?,
+            title: r.get(2)?,
+            kind: r.get(3)?,
+            start_date: r.get(4)?,
+            end_date: r.get(5)?,
+            start_time: r.get(6)?,
+            end_time: r.get(7)?,
+            rrule: r.get(8)?,
+            exdates: serde_json::from_str(&exdates).unwrap_or_default(),
+            skip_holidays: r.get(10)?,
+            location: r.get(11)?,
+            notes: r.get(12)?,
+            series_id: r.get(13)?,
+            recurrence_date: r.get(14)?,
+            ics_uid: r.get(15)?,
+            updated_at: r.get(16)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
 fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
@@ -390,7 +425,8 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
         "SELECT EXISTS (SELECT 1 FROM courses WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM academic_years WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM terms WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM schedule_slots WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM calendar_events WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM holidays WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)",
         [],
         |r| r.get(0),
@@ -427,14 +463,19 @@ pub fn apply_ops(conn: &mut Connection, ops: &[Op]) -> AppResult<()> {
     write_tx(conn, |tx| {
         for op in ops {
             match op {
+                Op::UpsertYear { year } => save_year(tx, year)?,
+                Op::UpsertTerm { term } => save_term(tx, term)?,
                 Op::UpsertCourse { course } => upsert_course(tx, course)?,
                 Op::UpsertUnit { unit } => upsert_unit(tx, unit)?,
                 Op::UpsertChapter { chapter } => upsert_chapter(tx, chapter)?,
                 Op::UpsertLesson { lesson } => upsert_lesson(tx, lesson)?,
                 Op::UpsertDeadline { deadline } => upsert_deadline(tx, deadline)?,
+                Op::UpsertEvent { event } => upsert_event(tx, event)?,
+                Op::UpsertHoliday { holiday } => upsert_holiday(tx, holiday)?,
             }
-            let (kind, id) = op.search_target();
-            search::reindex(tx, kind, id)?;
+            if let Some((kind, id)) = op.search_target() {
+                search::reindex(tx, kind, id)?;
+            }
             // Saved: its crash-recovery draft is no longer needed (same transaction).
             tx.execute("DELETE FROM drafts WHERE key = ?1", [op.key()])?;
         }
@@ -511,6 +552,37 @@ pub fn upsert_term(tx: &Transaction, t: &Term, position: i64) -> AppResult<()> {
         params![t.id, t.year_id, t.name, t.start_date, t.end_date, position, now()],
     )?;
     Ok(())
+}
+
+/// A year edited in the app: checked, then saved.
+fn save_year(tx: &Transaction, y: &AcademicYear) -> AppResult<()> {
+    if y.name.trim().is_empty() {
+        return invalid("An academic year needs a name.");
+    }
+    if !is_date(&y.start_date) || !is_date(&y.end_date) || y.end_date < y.start_date {
+        return invalid("An academic year needs a start date and an end date after it.");
+    }
+    upsert_year(tx, y)
+}
+
+/// A term edited in the app: checked, then saved (new terms go after the year's others).
+fn save_term(tx: &Transaction, t: &Term) -> AppResult<()> {
+    if t.name.trim().is_empty() {
+        return invalid("A term needs a name.");
+    }
+    if !is_date(&t.start_date) || !is_date(&t.end_date) || t.end_date < t.start_date {
+        return invalid("A term needs a start date and an end date after it.");
+    }
+    if !exists(tx, "academic_years", &t.year_id)? {
+        return invalid("A term must belong to an academic year.");
+    }
+    let position: i64 = tx.query_row(
+        "SELECT COALESCE((SELECT position FROM terms WHERE id = ?1),
+                         (SELECT COALESCE(MAX(position) + 1, 0) FROM terms WHERE academic_year_id = ?2))",
+        params![t.id, t.year_id],
+        |r| r.get(0),
+    )?;
+    upsert_term(tx, t, position)
 }
 
 pub fn upsert_course(tx: &Transaction, c: &Course) -> AppResult<()> {
@@ -688,19 +760,110 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
     Ok(())
 }
 
-pub fn upsert_schedule(tx: &Transaction, e: &ScheduleEvent) -> AppResult<()> {
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+fn is_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 5
+        && b[2] == b':'
+        && s[..2] < *"24"
+        && s[3..] < *"60"
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 2 || c.is_ascii_digit())
+}
+
+fn check_event(e: &CalendarEvent) -> AppResult<()> {
+    if e.title.trim().is_empty() {
+        return invalid("An event needs a title.");
+    }
+    if !is_date(&e.start_date) || !is_date(&e.end_date) || e.exdates.iter().any(|d| !is_date(d)) {
+        return invalid("Event dates must look like YYYY-MM-DD.");
+    }
+    for t in [&e.start_time, &e.end_time].into_iter().flatten() {
+        if !is_time(t) {
+            return invalid("Event times must look like HH:MM.");
+        }
+    }
+    if let Some(r) = &e.rrule
+        && (r.is_empty()
+            || !r
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"=;,-+".contains(&c)))
+    {
+        return invalid("The repeat rule is not valid.");
+    }
+    Ok(())
+}
+
+pub fn upsert_event(tx: &Transaction, e: &CalendarEvent) -> AppResult<()> {
+    check_event(e)?;
     tx.execute(
-        "INSERT INTO schedule_slots (id, course_id, lesson_id, title, kind, weekday, start_time, end_time, room, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-         ON CONFLICT(id) DO UPDATE SET course_id = excluded.course_id, lesson_id = excluded.lesson_id,
-           title = excluded.title, kind = excluded.kind, weekday = excluded.weekday, start_time = excluded.start_time,
-           end_time = excluded.end_time, room = excluded.room, updated_at = excluded.updated_at",
-        params![e.id, e.course_id, e.lesson_id, e.title, e.kind, e.day, e.start, e.end, e.room, now()],
+        "INSERT INTO calendar_events (id, course_id, title, kind, start_date, end_date, start_time, end_time, rrule,
+           exdates, skip_holidays, location, notes, series_id, recurrence_date, ics_uid, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+         ON CONFLICT(id) DO UPDATE SET course_id = excluded.course_id, title = excluded.title, kind = excluded.kind,
+           start_date = excluded.start_date, end_date = excluded.end_date, start_time = excluded.start_time,
+           end_time = excluded.end_time, rrule = excluded.rrule, exdates = excluded.exdates,
+           skip_holidays = excluded.skip_holidays, location = excluded.location, notes = excluded.notes,
+           series_id = excluded.series_id, recurrence_date = excluded.recurrence_date,
+           ics_uid = COALESCE(excluded.ics_uid, calendar_events.ics_uid), updated_at = excluded.updated_at",
+        params![
+            e.id,
+            e.course_id,
+            e.title,
+            e.kind,
+            e.start_date,
+            e.end_date,
+            e.start_time,
+            e.end_time,
+            e.rrule,
+            serde_json::to_string(&e.exdates)?,
+            e.skip_holidays,
+            e.location,
+            e.notes,
+            e.series_id,
+            e.recurrence_date,
+            e.ics_uid,
+            now()
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn upsert_holiday(tx: &Transaction, h: &Holiday) -> AppResult<()> {
+    if h.title.trim().is_empty() {
+        return invalid("A holiday needs a name.");
+    }
+    if !is_date(&h.start_date) || !is_date(&h.end_date) {
+        return invalid("Holiday dates must look like YYYY-MM-DD.");
+    }
+    tx.execute(
+        "INSERT INTO holidays (id, title, start_date, end_date, kind, ics_uid, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, start_date = excluded.start_date,
+           end_date = excluded.end_date, kind = excluded.kind,
+           ics_uid = COALESCE(excluded.ics_uid, holidays.ics_uid), updated_at = excluded.updated_at",
+        params![h.id, h.title, h.start_date, h.end_date, h.kind, h.ics_uid, now()],
     )?;
     Ok(())
 }
 
 pub fn upsert_deadline(tx: &Transaction, d: &Deadline) -> AppResult<()> {
+    if d.title.trim().is_empty() {
+        return invalid("A deadline needs a title.");
+    }
+    if d.due.trim().is_empty() {
+        return invalid("A deadline needs a due date.");
+    }
     let ts = now();
     tx.execute(
         "INSERT INTO deadlines (id, course_id, title, kind, due_at, done_at, updated_at)
@@ -787,13 +950,24 @@ pub fn import(
             upsert_lesson(tx, l)?;
             rep.lessons += 1;
         }
-        for e in &data.schedule {
-            if exists(tx, "schedule_slots", &e.id)? {
+        // Series first, then the occurrences that point at them.
+        let mut events: Vec<&CalendarEvent> = data.events.iter().collect();
+        events.sort_by_key(|e| e.series_id.is_some());
+        for e in events {
+            if exists(tx, "calendar_events", &e.id)? {
                 rep.skipped += 1;
                 continue;
             }
-            upsert_schedule(tx, e)?;
-            flag("schedule_slots", &e.id)?;
+            upsert_event(tx, e)?;
+            flag("calendar_events", &e.id)?;
+        }
+        for h in &data.holidays {
+            if exists(tx, "holidays", &h.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_holiday(tx, h)?;
+            flag("holidays", &h.id)?;
         }
         for d in &data.deadlines {
             if exists(tx, "deadlines", &d.id)? {
@@ -812,7 +986,8 @@ pub fn import(
 pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
     write_tx(conn, |tx| {
         let mut n = tx.execute("DELETE FROM courses WHERE is_sample = 1", [])?;
-        n += tx.execute("DELETE FROM schedule_slots WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM calendar_events WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM holidays WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM deadlines WHERE is_sample = 1", [])?;
         n += tx.execute(
             "DELETE FROM terms WHERE is_sample = 1 AND NOT EXISTS (SELECT 1 FROM courses WHERE term_id = terms.id)",
@@ -960,16 +1135,14 @@ pub(crate) mod tests {
                 lesson("l1", "c1", Some("u1"), Some("ch1")),
                 lesson("l2", "c1", Some("u1"), None),
             ],
-            schedule: vec![ScheduleEvent {
-                id: "e1".into(),
-                course_id: Some("c1".into()),
-                title: "Lecture".into(),
-                kind: "class".into(),
-                day: 1,
-                start: "09:00".into(),
-                end: "09:50".into(),
-                room: None,
-                lesson_id: Some("l1".into()),
+            events: vec![event("e1", Some("c1"))],
+            holidays: vec![Holiday {
+                id: "h1".into(),
+                title: "Reading week".into(),
+                start_date: "2026-10-12".into(),
+                end_date: "2026-10-16".into(),
+                kind: "break".into(),
+                ics_uid: None,
             }],
             deadlines: vec![Deadline {
                 id: "d1".into(),
@@ -979,6 +1152,28 @@ pub(crate) mod tests {
                 due: "2026-10-01T09:00:00.000Z".into(),
                 done: false,
             }],
+        }
+    }
+
+    pub fn event(id: &str, course: Option<&str>) -> CalendarEvent {
+        CalendarEvent {
+            id: id.into(),
+            course_id: course.map(Into::into),
+            title: "Lecture".into(),
+            kind: "class".into(),
+            start_date: "2026-08-31".into(),
+            end_date: "2026-08-31".into(),
+            start_time: Some("09:00".into()),
+            end_time: Some("09:50".into()),
+            rrule: Some("FREQ=WEEKLY;UNTIL=20261218".into()),
+            exdates: vec!["2026-09-14".into()],
+            skip_holidays: true,
+            location: "SCI 204".into(),
+            notes: String::new(),
+            series_id: None,
+            recurrence_date: None,
+            ics_uid: None,
+            updated_at: String::new(),
         }
     }
 
@@ -1026,6 +1221,9 @@ pub(crate) mod tests {
         }
         for l in &mut d.lessons {
             l.updated_at.clear();
+        }
+        for e in &mut d.events {
+            e.updated_at.clear();
         }
         d
     }
@@ -1207,6 +1405,111 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn years_and_terms_can_be_edited_and_added() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        let mut term = data.terms[0].clone();
+        term.name = "Autumn".into();
+        let spring = Term {
+            id: "t-new".into(),
+            year_id: term.year_id.clone(),
+            name: "Spring".into(),
+            start_date: "2027-01-11".into(),
+            end_date: "2027-05-14".into(),
+        };
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertTerm { term: spring },
+                Op::UpsertTerm { term: term.clone() },
+            ],
+        )
+        .unwrap();
+        let data = load_data(&conn).unwrap();
+        let names: Vec<_> = data.terms.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, vec!["Autumn", "Spring"]);
+
+        let mut bad = term.clone();
+        bad.end_date = "2020-01-01".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertTerm { term: bad }]).is_err());
+        let mut orphan = term;
+        orphan.id = "t-orphan".into();
+        orphan.year_id = "nope".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertTerm { term: orphan }]).is_err());
+        let mut year = data.years[0].clone();
+        year.name = " ".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertYear { year }]).is_err());
+    }
+
+    #[test]
+    fn calendar_events_and_holidays_round_trip() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(
+            data.events,
+            vec![{
+                let mut e = event("e1", Some("c1"));
+                e.updated_at = data.events[0].updated_at.clone();
+                e
+            }]
+        );
+        assert_eq!(data.holidays[0].kind, "break");
+
+        // Moving one occurrence: the series skips that date, a single event takes its place.
+        let mut series = data.events[0].clone();
+        series.exdates.push("2026-09-21".into());
+        let mut moved = event("e1-x", Some("c1"));
+        moved.rrule = None;
+        moved.exdates.clear();
+        moved.start_date = "2026-09-22".into();
+        moved.end_date = "2026-09-22".into();
+        moved.series_id = Some("e1".into());
+        moved.recurrence_date = Some("2026-09-21".into());
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertEvent { event: moved },
+                Op::UpsertEvent { event: series },
+            ],
+        )
+        .unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.events.len(), 2);
+        assert_eq!(data.events[0].exdates, vec!["2026-09-14", "2026-09-21"]);
+        assert_eq!(data.events[1].series_id.as_deref(), Some("e1"));
+    }
+
+    #[test]
+    fn malformed_events_are_refused() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        type Change = Box<dyn Fn(&mut CalendarEvent)>;
+        let cases: Vec<(&str, Change)> = vec![
+            ("title", Box::new(|e| e.title = " ".into())),
+            ("date", Box::new(|e| e.start_date = "31/08/2026".into())),
+            ("time", Box::new(|e| e.start_time = Some("9am".into()))),
+            ("hour", Box::new(|e| e.end_time = Some("25:00".into()))),
+            (
+                "rrule",
+                Box::new(|e| e.rrule = Some("FREQ=WEEKLY'; DROP".into())),
+            ),
+            ("order", Box::new(|e| e.end_time = Some("08:00".into()))),
+            ("kind", Box::new(|e| e.kind = "party".into())),
+        ];
+        for (what, change) in cases {
+            let mut e = event("e1", Some("c1"));
+            change(&mut e);
+            assert!(
+                apply_ops(&mut conn, &[Op::UpsertEvent { event: e }]).is_err(),
+                "{what} should be refused"
+            );
+        }
+        assert_eq!(load_data(&conn).unwrap().events[0].title, "Lecture");
+    }
+
+    #[test]
     fn archive_and_deadline_flags_round_trip() {
         let (_d, mut conn) = open_temp();
         import(&mut conn, &sample(), false).unwrap();
@@ -1259,7 +1562,8 @@ pub(crate) mod tests {
             ["mine"]
         );
         assert_eq!(data.terms.len(), 1, "term still used by my course");
-        assert!(data.lessons.is_empty() && data.schedule.is_empty() && data.deadlines.is_empty());
+        assert!(data.lessons.is_empty() && data.events.is_empty() && data.deadlines.is_empty());
+        assert!(data.holidays.is_empty());
         assert!(
             load_snapshot(&conn, Health::default())
                 .unwrap()

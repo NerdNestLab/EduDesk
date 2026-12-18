@@ -2,7 +2,24 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
-## Unreleased: Milestone 1.5, Hardening (2026-12-18)
+## Unreleased: Milestone 2, Calendar (2026-12-18)
+
+### Added
+- **Calendar** (Planning → Calendar): day, week, month, semester and year views. Courses keep their colours; holidays and breaks are shaded; deadlines show as flags. Today, previous and next, and a click on any day opens it.
+- **Events that repeat.** Daily, weekly on chosen weekdays, every N weeks, monthly (by date or "the 3rd Friday"), yearly; ending on a date, after N times or never. "Until the end of term" is one click. Repeating classes skip holidays unless the event says otherwise.
+- **Change one date or the whole series.** Editing or deleting a repeating event asks: only this date, this and following, or all. Dragging a class to another time or day moves just that date. Every change has Undo.
+- **Schedule lessons by drag and drop.** The *Lessons to schedule* panel lists lessons without a date; drop one on a day, a time or a class. Dropped on a class of its course, it takes the class time and shows on that class. Moving a class moves its lesson along. Dropping a lesson back on the panel unschedules it.
+- **Dashboard from the calendar.** *Today's classes* and *This week* now show dated classes, events and scheduled lessons (with the lesson taught in each class), holidays included. On a free day *Today's classes* shows the next day with something on it.
+- **Terms and holidays.** Add and edit academic years and terms, and holidays, breaks and no-class days (moved to the Trash and restorable like everything else).
+- **Deadlines** can be created, edited and moved to the Trash from the calendar, with or without a course.
+- **Import and export .ics** (Google Calendar, Outlook, Apple Calendar). Export everything or one course; choose events, scheduled lessons, deadlines and holidays. Import shows what it will add first, can file the events under a course and treat all-day events as holidays (for a school calendar), converts time zones, honours cancelled dates, and never adds the same item twice.
+
+### Changed
+- Database schema v4 (`0004_calendar.sql`): `calendar_events` and `holidays`; every weekly schedule slot becomes a weekly repeating event for its course's term, then the old `schedule_slots` table is removed. Upgrading takes a `pre_migration` backup first.
+- Academic years and terms can now be saved from the app (checked: names, date order, the year a term belongs to). Deadlines need a title and a due date.
+- In-page drag and drop now works in the Windows app (the window no longer captures drops as files), which also fixes reordering in the Module Manager.
+
+## Milestone 1.5, Hardening (2026-12-18)
 
 ### Added
 - **Trash.** Courses, units, chapters and lessons can be moved to the Trash (course cards and headers, unit and chapter rows, the lesson toolbar). Everything inside goes with them and comes back together. A toast offers **Undo** right away. **Settings → Trash** lists deleted items with what they contain and the days left, and offers Restore, Delete permanently and Empty Trash, each confirmed. A backup is taken before anything is deleted permanently. Items older than 30 days are removed at start-up, after a backup.

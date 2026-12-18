@@ -72,11 +72,41 @@ export interface Lesson {
   updatedAt: string;
 }
 
-export type EventKind = "class" | "lab" | "office-hours" | "meeting" | "journal-club";
-export interface ScheduleEvent { id: ID; courseId: ID | null; title: string; kind: EventKind; day: number; start: string; end: string; room?: string; lessonId?: ID }
+export type EventKind = "class" | "lab" | "office-hours" | "meeting" | "journal-club" | "exam" | "other";
 
-export type DeadlineKind = "exam" | "assignment" | "grading" | "presentation";
-export interface Deadline { id: ID; courseId: ID; title: string; kind: DeadlineKind; due: string; done: boolean }
+/**
+ * A dated calendar event, optionally repeating. Dates are `YYYY-MM-DD` and times `HH:MM` in local
+ * wall time; an all-day event has no times. A moved or changed occurrence of a repeating event is
+ * its own event with `seriesId` and `recurrenceDate`, and the series lists that date in `exdates`.
+ */
+export interface CalendarEvent {
+  id: ID;
+  courseId: ID | null;
+  title: string;
+  kind: EventKind;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  /** RFC 5545 RRULE value, e.g. `FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261218`; null = happens once. */
+  rrule: string | null;
+  exdates: string[];
+  /** Repeating events skip holidays, breaks and no-class days. */
+  skipHolidays: boolean;
+  location: string;
+  notes: string;
+  seriesId: ID | null;
+  recurrenceDate: string | null;
+  /** UID it was imported with, so importing the same file again adds nothing. */
+  icsUid: string | null;
+  updatedAt: string;
+}
+
+export type HolidayKind = "holiday" | "break" | "no-classes";
+export interface Holiday { id: ID; title: string; startDate: string; endDate: string; kind: HolidayKind; icsUid: string | null }
+
+export type DeadlineKind = "exam" | "assignment" | "grading" | "presentation" | "other";
+export interface Deadline { id: ID; courseId: ID | null; title: string; kind: DeadlineKind; due: string; done: boolean }
 
 export interface RecentDocument { id: ID; title: string; kind: "docx" | "pptx" | "pdf" | "xlsx" | "note"; courseId: ID | null; openedAt: string }
 

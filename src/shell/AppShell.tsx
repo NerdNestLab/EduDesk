@@ -16,6 +16,7 @@ import { useApplyTheme } from "./theme";
 import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { CoursesPage } from "@/modules/courses/CoursesPage";
 import { LessonPlannerPage } from "@/modules/lessons/LessonPlannerPage";
+import { CalendarPage } from "@/modules/calendar/CalendarPage";
 import { ModuleManagerPage } from "@/modules/module-manager/ModuleManagerPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { PlannedModulePage } from "@/modules/planned/PlannedModulePage";
@@ -25,6 +26,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   dashboard: DashboardPage,
   courses: CoursesPage,
   lessons: LessonPlannerPage,
+  calendar: CalendarPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

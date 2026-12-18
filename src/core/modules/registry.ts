@@ -15,9 +15,9 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "calendar", name: "Academic Calendar", shortName: "Calendar", icon: "CalendarDays", version: "0.1.0",
     description: "Academic years, terms, class schedules, exams, holidays and recurring events.",
-    category: "optional", group: "planning", phase: 2, status: "planned", dependencies: ["courses"],
-    permissions: ["db", "network"], dataOwned: ["academic_years", "terms", "calendar_events", "holidays"], enabledByDefault: true,
-    capabilities: ["Day, week, month, semester and year views", "Recurring events and drag-and-drop scheduling", "Colour-coded courses and holidays", "ICS export; optional Google / Outlook sync", "Automatic schedule generation with manual overrides"],
+    category: "optional", group: "planning", phase: 2, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["academic_years", "terms", "calendar_events", "holidays"], enabledByDefault: true,
+    capabilities: ["Day, week, month, semester and year views", "Repeating events with per-date changes; drag lessons and classes", "Colour-coded courses, holidays, breaks and deadlines", "ICS import and export (Google Calendar, Outlook, Apple Calendar)", "Later: two-way Google / Outlook sync and automatic schedules (Auto-Planner)"],
   },
   {
     id: "courses", name: "Courses & Curriculum", shortName: "Courses", icon: "GraduationCap", version: "0.1.0",

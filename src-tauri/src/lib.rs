@@ -183,6 +183,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(if cfg!(debug_assertions) {
@@ -222,6 +223,8 @@ pub fn run() {
             commands::backup_delete,
             commands::backup_restore,
             commands::open_folder,
+            commands::file_open_text,
+            commands::file_save_text,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");
