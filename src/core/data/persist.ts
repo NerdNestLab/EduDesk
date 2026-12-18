@@ -33,6 +33,9 @@ const RANK: Record<Op["op"], number> = {
   upsertDeadline: 6, upsertHoliday: 7, upsertEvent: 8,
   // A resource names its collections, which must exist when it is saved.
   upsertCollection: 9, upsertResource: 10, deleteCollection: 11,
+  upsertTemplate: 12, deleteTemplate: 12,
+  // Notes and to-dos link to things saved above.
+  upsertNote: 13, upsertTodo: 13, deleteTodo: 14,
 };
 const rankOf = (op: Op) => RANK[op.op] * 2 + (op.op === "upsertEvent" && op.event.seriesId ? 1 : 0);
 
@@ -57,6 +60,11 @@ export function keyOf(op: Op): string {
     case "upsertResource": return `resource:${op.resource.id}`;
     case "upsertCollection": return `collection:${op.collection.id}`;
     case "deleteCollection": return `collection:${op.id}`;
+    case "upsertTemplate": return `template:${op.template.id}`;
+    case "deleteTemplate": return `template:${op.id}`;
+    case "upsertNote": return `note:${op.note.id}`;
+    case "upsertTodo": return `todo:${op.todo.id}`;
+    case "deleteTodo": return `todo:${op.id}`;
   }
 }
 
@@ -75,6 +83,11 @@ export function labelOf(op: Op): string {
     case "upsertResource": return `Resource · ${op.resource.title}`;
     case "upsertCollection": return `Collection · ${op.collection.name}`;
     case "deleteCollection": return "Collection removed";
+    case "upsertTemplate": return `Lesson template · ${op.template.name}`;
+    case "deleteTemplate": return "Lesson template removed";
+    case "upsertNote": return `Note · ${op.note.title || op.note.body.trim().slice(0, 40) || "Untitled"}`;
+    case "upsertTodo": return `To-do · ${op.todo.text}`;
+    case "deleteTodo": return "To-do removed";
   }
 }
 

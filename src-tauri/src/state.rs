@@ -27,6 +27,10 @@ pub struct AppState {
     pub importing: AtomicBool,
     /// True while the background text extractor runs.
     pub indexing: AtomicBool,
+    /// Files saved by exports in this run: the only outside files the window may ask to open.
+    pub exported: Mutex<Vec<std::path::PathBuf>>,
+    /// The backup archive last checked in the restore dialog: the only one that may be restored.
+    pub inspected_archive: Mutex<Option<std::path::PathBuf>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -47,6 +51,8 @@ impl AppState {
             import_cancel: AtomicBool::new(false),
             importing: AtomicBool::new(false),
             indexing: AtomicBool::new(false),
+            exported: Mutex::new(Vec::new()),
+            inspected_archive: Mutex::new(None),
         }
     }
 

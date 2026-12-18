@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/Dialog";
-import { Badge, Button, EmptyState, IconButton, PageHeader, Progress, inputClass } from "@/components/ui";
+import { Badge, Button, EmptyState, IconButton, inputClass, inputCls, PageHeader, Progress } from "@/components/ui";
 import { api, isDesktop, type SearchHit } from "@/core/data/backend";
 import { newId } from "@/core/data/ids";
 import { useWorkspace } from "@/core/data/store";
@@ -195,7 +195,7 @@ export function LibraryPage() {
           <div className="flex items-center gap-2 border-b border-line px-4 py-2">
             <div className="relative min-w-32 max-w-md flex-1">
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-              <input className={clsx(inputClass, "pl-8")} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, authors, tags… and inside files" aria-label="Search the library" />
+              <input className={inputCls("pl-8")} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles, authors, tags… and inside files" aria-label="Search the library" />
               {q && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" onClick={() => setQ("")}><X size={14} /></button>}
             </div>
             <select className={clsx(inputClass.replace("w-full", ""), "w-44 min-w-24 shrink")} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">

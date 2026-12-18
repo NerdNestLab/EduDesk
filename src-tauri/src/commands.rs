@@ -7,9 +7,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::archive;
 use crate::backup::{self, BackupInfo};
 use crate::db::{self, SCHEMA_VERSION};
 use crate::error::{AppError, AppResult, invalid};
+use crate::export;
 use crate::library::{self, ImportOptions, ImportReport as LibraryImport};
 use crate::models::*;
 use crate::repo::{self, ImportReport};
@@ -195,6 +197,100 @@ pub async fn backup_restore(state: St<'_>, file: String) -> AppResult<BackupInfo
     .await
 }
 
+// ───────────────────────────── Full backup archive ─────────────────────────────
+
+/// Save the whole workspace (database and library files) as one `.edudesk-backup` file.
+/// `None` when the dialog was cancelled.
+#[tauri::command]
+pub async fn archive_create(app: AppHandle, state: St<'_>) -> AppResult<Option<Exported>> {
+    let default_name = format!(
+        "EduDesk backup {}.{}",
+        chrono::Local::now().format("%Y-%m-%d"),
+        archive::EXTENSION
+    );
+    let Some(path) =
+        ask_save_path(&app, &default_name, "EduDesk backup", archive::EXTENSION).await?
+    else {
+        return Ok(None);
+    };
+    let dest = path.clone();
+    blocking(&state, move |st| {
+        archive::create(
+            |snap| {
+                st.with_conn(|c| {
+                    Ok(c.execute("VACUUM INTO ?1", [snap.to_string_lossy()])
+                        .map(|_| ())?)
+                })
+            },
+            &st.paths.data_dir,
+            &dest,
+        )
+    })
+    .await?;
+    Ok(Some(Exported {
+        name: file_name(&path),
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+/// Ask for a backup archive and check all of it (checksums, database integrity, version).
+/// `None` when the dialog was cancelled.
+#[tauri::command]
+pub async fn archive_inspect(
+    app: AppHandle,
+    state: St<'_>,
+) -> AppResult<Option<archive::ArchiveInfo>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("EduDesk backup", &[archive::EXTENSION])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}")))?;
+    let checked = path.clone();
+    let info = blocking(&state, move |st| {
+        archive::inspect(&checked, &st.paths.data_dir.join(".archive"))
+    })
+    .await?;
+    *state
+        .inspected_archive
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = Some(path);
+    Ok(Some(info))
+}
+
+/// Replace the workspace with the archive checked by `archive_inspect`. Library files are added,
+/// and the current database is kept as a backup first. The UI reloads afterwards.
+#[tauri::command]
+pub async fn archive_restore(state: St<'_>) -> AppResult<BackupInfo> {
+    let Some(path) = state
+        .inspected_archive
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take()
+    else {
+        return invalid("Choose the archive to restore first.");
+    };
+    blocking(&state, move |st| {
+        let (db_path, dir) = (st.paths.db_path.clone(), st.paths.backups_dir.clone());
+        let (file, _) = archive::unpack(&path, &st.paths.data_dir, &dir)?;
+        let info = st.replace_conn(|conn| backup::restore(conn, &db_path, &dir, &file))?;
+        if let Err(e) = st.with_write(|c| search::rebuild(c)) {
+            log::warn!("search index not rebuilt after restore: {e}");
+        }
+        Ok(info)
+    })
+    .await
+}
+
 // ───────────────────────────── Trash ─────────────────────────────
 
 #[tauri::command]
@@ -311,7 +407,7 @@ pub async fn file_open_text(
         .into_path()
         .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}")))?;
     if std::fs::metadata(&path)?.len() > MAX_TEXT_FILE {
-        return invalid("That file is larger than 20 MB, which is too big for a calendar file.");
+        return invalid("That file is larger than 20 MB, which is too big to read.");
     }
     let bytes = std::fs::read(&path)?;
     let contents = String::from_utf8_lossy(&bytes).into_owned();
@@ -320,6 +416,56 @@ pub async fn file_open_text(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     Ok(Some(PickedFile { name, contents }))
+}
+
+/// Ask where to save a file. `None` when the dialog was cancelled.
+async fn ask_save_path(
+    app: &AppHandle,
+    default_name: &str,
+    filter_name: &str,
+    extension: &str,
+) -> AppResult<Option<std::path::PathBuf>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (app, default_name, filter_name, extension) = (
+        app.clone(),
+        default_name.to_owned(),
+        filter_name.to_owned(),
+        extension.to_owned(),
+    );
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_file_name(&default_name)
+            .add_filter(&filter_name, &[extension.as_str()])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
+    match picked {
+        None => Ok(None),
+        Some(p) => p
+            .into_path()
+            .map(Some)
+            .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}"))),
+    }
+}
+
+/// Write next to the target, then rename, so an existing file is never left half-written.
+fn write_replacing(path: &std::path::Path, bytes: &[u8]) -> AppResult<()> {
+    let tmp = path.with_extension("edudesk-tmp");
+    std::fs::write(&tmp, bytes)?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    log::info!("saved {}", path.display());
+    Ok(())
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Ask where to save a text file, then write it. Returns the file name, or `None` when cancelled.
@@ -331,28 +477,72 @@ pub async fn file_save_text(
     extension: String,
     contents: String,
 ) -> AppResult<Option<String>> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name(&default_name)
-            .add_filter(&filter_name, &[extension.as_str()])
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
-    let Some(picked) = picked else {
+    let Some(path) = ask_save_path(&app, &default_name, &filter_name, &extension).await? else {
         return Ok(None);
     };
-    let path = picked
-        .into_path()
-        .map_err(|e| AppError::Unavailable(format!("unsupported file location: {e}")))?;
-    // Write next to the target, then rename, so an existing file is never left half-written.
-    let tmp = path.with_extension("edudesk-tmp");
-    std::fs::write(&tmp, contents.as_bytes())?;
-    std::fs::rename(&tmp, &path)?;
-    log::info!("saved {}", path.display());
-    Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
+    write_replacing(&path, contents.as_bytes())?;
+    Ok(Some(file_name(&path)))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exported {
+    pub name: String,
+    /// Pass to `export_open` to open the file.
+    pub path: String,
+}
+
+/// Render a document as Word (`format` = "docx") or PDF ("pdf"), then ask where to save it.
+/// `None` when the dialog was cancelled. Rendering comes first, so a problem shows before any dialog.
+#[tauri::command]
+pub async fn export_document(
+    app: AppHandle,
+    state: St<'_>,
+    document: export::Document,
+    format: String,
+    default_name: String,
+) -> AppResult<Option<Exported>> {
+    let (filter, ext) = match format.as_str() {
+        "docx" => ("Word document", "docx"),
+        "pdf" => ("PDF", "pdf"),
+        _ => return invalid("Unknown export format."),
+    };
+    let bytes = tauri::async_runtime::spawn_blocking(move || match ext {
+        "docx" => export::to_docx(&document),
+        _ => export::to_pdf(&document),
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("export failed: {e}")))??;
+    let Some(path) = ask_save_path(&app, &default_name, filter, ext).await? else {
+        return Ok(None);
+    };
+    write_replacing(&path, &bytes)?;
+    state
+        .exported
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .push(path.clone());
+    Ok(Some(Exported {
+        name: file_name(&path),
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+/// Open a file this run exported, with the program the system uses for it.
+#[tauri::command]
+pub async fn export_open(app: AppHandle, state: St<'_>, path: String) -> AppResult<()> {
+    let path = std::path::PathBuf::from(path);
+    if !state
+        .exported
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(&path)
+    {
+        return invalid("Only files exported in this session can be opened from here.");
+    }
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Unavailable(format!("could not open the file: {e}")))
 }
 
 // ───────────────────────────── Resource library ─────────────────────────────

@@ -1,6 +1,8 @@
+import type { ExportDocument, ExportFormat } from "@/core/export/document";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
-  AcademicYear, CalendarEvent, Chapter, Citation, Collection, Course, Deadline, Holiday, Lesson, Resource, Term, Unit,
+  AcademicYear, CalendarEvent, Chapter, Citation, Collection, Course, Deadline, Holiday, Lesson, LessonTemplate, Note,
+  Resource, Term, Todo, Unit,
 } from "./types";
 import type { FavoriteItem, RecentItem } from "@/core/state/ui";
 
@@ -23,6 +25,10 @@ export interface WorkspaceData {
   deadlines: Deadline[];
   resources: Resource[];
   collections: Collection[];
+  /** The teacher's own lesson templates (built-in ones are app constants). */
+  templates: LessonTemplate[];
+  notes: Note[];
+  todos: Todo[];
 }
 
 export interface ModuleStateDto { id: string; enabled: boolean; position: number }
@@ -61,9 +67,15 @@ export type Op =
   | { op: "upsertResource"; resource: Resource }
   | { op: "upsertCollection"; collection: Collection }
   /** Removes the collection only; its resources stay in the library. */
-  | { op: "deleteCollection"; id: string };
+  | { op: "deleteCollection"; id: string }
+  | { op: "upsertTemplate"; template: LessonTemplate }
+  /** Lessons made from it keep their timeline and text. */
+  | { op: "deleteTemplate"; id: string }
+  | { op: "upsertNote"; note: Note }
+  | { op: "upsertTodo"; todo: Todo }
+  | { op: "deleteTodo"; id: string };
 
-export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday" | "resource";
+export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday" | "resource" | "note";
 
 export interface TrashItem {
   kind: TrashKind;
@@ -91,7 +103,7 @@ export interface SearchHit {
 
 export interface BackupInfo {
   file: string;
-  kind: "auto" | "on_exit" | "manual" | "pre_migration" | "pre_restore" | "pre_delete";
+  kind: "auto" | "on_exit" | "manual" | "pre_migration" | "pre_restore" | "pre_delete" | "archive";
   createdAt: string;
   appVersion: string;
   schemaVersion: number;
@@ -101,6 +113,19 @@ export interface BackupInfo {
   pinned: boolean;
   courses: number;
   lessons: number;
+}
+
+/** A checked `.edudesk-backup` archive, ready to restore. */
+export interface ArchiveInfo {
+  name: string;
+  createdAt: string;
+  appVersion: string;
+  schemaVersion: number;
+  courses: number;
+  lessons: number;
+  resources: number;
+  files: number;
+  totalBytes: number;
 }
 
 export interface DataInfo {
@@ -169,6 +194,12 @@ export const api = {
   pinBackup: (file: string, pinned: boolean) => invoke<BackupInfo>("backup_set_pinned", { file, pinned }),
   deleteBackup: (file: string) => invoke<void>("backup_delete", { file }),
   restoreBackup: (file: string) => invoke<BackupInfo>("backup_restore", { file }),
+  /** Save everything (database and library files) as one archive; null when cancelled. */
+  createArchive: () => invoke<{ name: string; path: string } | null>("archive_create"),
+  /** Ask for an archive and check all of it; null when cancelled. */
+  inspectArchive: () => invoke<ArchiveInfo | null>("archive_inspect"),
+  /** Replace the workspace with the archive just inspected (a safety backup is taken first). */
+  restoreArchive: () => invoke<BackupInfo>("archive_restore"),
   openFolder: (which: "data" | "backups" | "logs") => invoke<void>("open_folder", { which }),
   /** Ask for a file to read; null when the user cancels. */
   openTextFile: (filterName: string, extension: string) =>
@@ -176,6 +207,11 @@ export const api = {
   /** Ask where to save, then write; returns the file name, or null when the user cancels. */
   saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string) =>
     invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents }),
+  /** Render a document as Word or PDF and ask where to save it; `null` when cancelled. */
+  exportDocument: (document: ExportDocument, format: ExportFormat, defaultName: string) =>
+    invoke<{ name: string; path: string } | null>("export_document", { document, format, defaultName }),
+  /** Open a file exported in this session with its usual program. */
+  openExported: (path: string) => invoke<void>("export_open", { path }),
   libraryInfo: () => invoke<LibraryInfo>("library_info"),
   /** Ask for files or a folder and add them; progress comes as `library://import-progress` events. Null when cancelled. */
   importResources: (mode: "files" | "folder", options: ImportOptions) =>

@@ -1,20 +1,17 @@
 import { newId } from "./ids";
-import type { ComponentKind, LessonComponent } from "./types";
+import type { Lesson, LessonComponent, LessonSections, LessonTemplate } from "./types";
 
 /**
  * Built-in lesson structures. They ship with the app (not stored in the database) and only
  * shape the timeline: activity types, names and how the class time is shared. They add no
- * lesson content. Teacher-made templates come with the template editor (Milestone 4).
+ * lesson content. Teachers' own templates (which can also carry starter text and objectives)
+ * are stored in the database and edited in the template editor.
  */
-export interface LessonTemplate {
-  id: string;
-  name: string;
-  description: string;
-  /** Parts of the class with their share of the time (shares add up to 1). */
-  parts: Array<{ kind: ComponentKind; title: string; share: number }>;
-}
+export type { LessonTemplate };
 
-export const LESSON_TEMPLATES: LessonTemplate[] = [
+type BuiltIn = Pick<LessonTemplate, "id" | "name" | "description" | "parts">;
+
+const BUILT_IN: BuiltIn[] = [
   {
     id: "direct",
     name: "Direct instruction",
@@ -100,11 +97,15 @@ export const LESSON_TEMPLATES: LessonTemplate[] = [
   },
 ];
 
+export const LESSON_TEMPLATES: LessonTemplate[] = BUILT_IN.map((t) => ({
+  ...t, sections: {}, objectives: [], position: 0, updatedAt: "", builtIn: true,
+}));
+
 /**
  * The template's timeline for a class of `minutes`: whole minutes, at least 1 per part,
  * adding up exactly to the class length (largest-remainder rounding).
  */
-export function templateComponents(t: LessonTemplate, minutes: number): LessonComponent[] {
+export function templateComponents(t: Pick<LessonTemplate, "parts">, minutes: number): LessonComponent[] {
   const total = Math.max(minutes, t.parts.length);
   const raw = t.parts.map((p) => p.share * total);
   const mins = raw.map((r) => Math.max(1, Math.floor(r)));
@@ -117,4 +118,24 @@ export function templateComponents(t: LessonTemplate, minutes: number): LessonCo
     left += take;
   }
   return t.parts.map((p, i) => ({ id: newId("lc"), kind: p.kind, title: p.title, minutes: mins[i]! }));
+}
+
+/**
+ * What using a template changes in a lesson: the timeline is replaced (fitted to the lesson's
+ * length); starter text fills only empty sections and starter objectives only an empty list,
+ * so nothing the teacher wrote is overwritten.
+ */
+export function applyTemplate(lesson: Pick<Lesson, "durationMinutes" | "sections" | "objectives">, t: LessonTemplate): Pick<Lesson, "components" | "sections" | "objectives"> {
+  const sections = { ...lesson.sections };
+  for (const [key, text] of Object.entries(t.sections) as Array<[keyof LessonSections, string | undefined]>) {
+    if (text?.trim() && !sections[key]?.trim()) sections[key] = text;
+  }
+  const hasObjectives = lesson.objectives.some((o) => o.text.trim());
+  return {
+    components: templateComponents(t, lesson.durationMinutes),
+    sections,
+    objectives: hasObjectives || t.objectives.length === 0
+      ? lesson.objectives
+      : t.objectives.map((text) => ({ id: newId("ob"), text, bloom: "understand" as const })),
+  };
 }

@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookMarked, CalendarClock, CornerDownLeft, FileText, FolderOpen, Library, ListTree, Moon, PanelLeft, Search, Sparkles, Sun, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, CornerDownLeft, FileText, FolderOpen, Library, ListTree, Moon, PanelLeft, Search, Sparkles, StickyNote, Sun, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { Kbd } from "@/components/ui";
@@ -10,7 +10,7 @@ import { api, isDesktop, type SearchHit } from "@/core/data/backend";
 
 interface Cmd { id: string; group: string; label: string; hint?: string; detail?: ReactNode; icon: ReactNode; run: () => void }
 
-const HIT_ICON = { course: FolderOpen, unit: ListTree, chapter: BookMarked, lesson: FileText, deadline: CalendarClock, resource: Library } as const;
+const HIT_ICON = { course: FolderOpen, unit: ListTree, chapter: BookMarked, lesson: FileText, deadline: CalendarClock, resource: Library, note: StickyNote } as const;
 
 /** Render a search snippet, highlighting the parts between \u0002 and \u0003. */
 function Snippet({ text }: { text: string }) {
@@ -119,6 +119,7 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
           run: () => {
             if (h.kind === "lesson") navigate("lessons", { lessonId: h.id });
             else if (h.kind === "resource") navigate("library", { resourceId: h.id });
+            else if (h.kind === "note") navigate("workspace", { noteId: h.id });
             else if (h.kind === "course") navigate("courses", { courseId: h.id });
             else if (h.courseId) navigate("courses", { courseId: h.courseId, tab: "curriculum", ...(unitId && units.some((u) => u.id === unitId) ? { focus: unitId } : {}) });
             else navigate("dashboard");

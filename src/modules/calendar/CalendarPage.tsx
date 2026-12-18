@@ -3,7 +3,7 @@ import {
   CalendarPlus, ChevronLeft, ChevronRight, FileDown, FileUp, Flag, GripVertical, NotebookPen, Palmtree, PanelRightClose, PanelRightOpen,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, IconButton, PageHeader, inputClass } from "@/components/ui";
+import { Button, IconButton, inputClass, inputCls, PageHeader } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
 import type { Deadline, ID, Term } from "@/core/data/types";
 import { useUI } from "@/core/state/ui";
@@ -157,7 +157,7 @@ export function CalendarPage() {
         <IconButton icon={ChevronRight} label="Next" onClick={() => step(1)} />
         <h2 className="ml-1 text-[15px] font-semibold text-fg">{title}</h2>
         {view === "semester" && ws.terms.length > 0 && (
-          <select className={clsx(inputClass, "ml-2 w-auto")} aria-label="Term" value={term?.id ?? ""} onChange={(e) => { setTermId(e.target.value); const t = ws.terms.find((x) => x.id === e.target.value); if (t) setDate(t.startDate); }}>
+          <select className={inputCls("ml-2 w-auto")} aria-label="Term" value={term?.id ?? ""} onChange={(e) => { setTermId(e.target.value); const t = ws.terms.find((x) => x.id === e.target.value); if (t) setDate(t.startDate); }}>
             {[...ws.terms].sort((a, b) => a.startDate.localeCompare(b.startDate)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         )}

@@ -396,6 +396,19 @@ Files are stored once, by content (see `docs/adr/0003-resources-files-citations.
 
 Search indexes a resource's title, notes, file name, DOI, citation authors, container title, publisher, tags and the first 300,000 characters of its file's text.
 
+## 3.3c Templates and workspace schema: `migrations/0006_workspace.sql` (Milestone 4)
+
+Built-in lesson templates stay app constants (no `is_builtin` column); see `docs/adr/0004-templates-export-archive-workspace.md`.
+
+| Table | Key columns |
+|---|---|
+| `lesson_templates` | `name`, `description`, `parts_json` ([{kind, title, share}], shares add up to 1), `sections_json` (starter text per section), `objectives_json`, `position` |
+| `notes` | `title`, `body`, `pinned`, `is_sample`, `deleted_at` (Trash) |
+| `todos` | `text`, `due_date` (YYYY-MM-DD), `done_at`, `position`, `is_sample` |
+| `entity_links` | (`owner_kind` note/todo, `owner_id`, `target_kind` course/unit/lesson/resource/deadline/event, `target_id`) PK, `position`; index on the target; triggers remove links when an owner or target row is deleted |
+
+Search indexes a note's title (or the start of its text) and body.
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).
@@ -411,9 +424,9 @@ Search indexes a resource's title, notes, file name, DOI, citation authors, cont
 |---|---|
 | Snapshot method | `VACUUM INTO '<path>'`: consistent, compacted, safe with WAL and live readers. The fallback for progress-reporting large DBs is the rusqlite online backup API (`backup::Backup::run_to_completion` with a page step). |
 | Sidecar | `<file>.json`: `{kind, createdAt, appVersion, schemaVersion, sizeBytes, sha256, note, pinned}` |
-| Kinds | `auto` (interval), `on_exit`, `manual`, `pre_migration`, `pre_restore`, `pre_delete` |
+| Kinds | `auto` (interval), `on_exit`, `manual`, `pre_migration`, `pre_restore`, `pre_delete`, `archive` (database unpacked from a restored archive) |
 | Schedule | Startup if the last backup is older than the interval (default 6 h), every interval while running, on clean exit (throttled to 1 per 30 min) |
 | Rotation (GFS) | Keep the last 10 auto/on_exit, 7 daily, 4 weekly and 12 monthly backups. `manual`, `pre_*` and pinned backups are kept until deleted. All counts are configurable. |
-| Full archive (M2) | `.edudesk-backup` zip containing DB snapshot + `files/` + manifest with checksums. Weekly plus manual. Optionally a second location such as a synced cloud folder. |
+| Full archive (M4) | `.edudesk-backup` zip: `edudesk.db` snapshot, `files/ab/<sha256>.<ext>`, `manifest.json` with size and SHA-256 per entry. Manual (Settings → Storage & backups); restore checks every entry, adds missing library files, then restores the database through the normal flow below. Weekly archives and a second location (e.g. a synced cloud folder) remain planned. |
 | Restore flow | (1) Pick a backup and validate it (open read-only, `integrity_check`, `user_version` ≤ supported, sha256 matches). (2) Preview counts (courses, lessons, last modified). (3) Confirm. (4) Take a `pre_restore` backup of the current DB. (5) Close the pool and checkpoint WAL. (6) Atomically rename the restored copy into place. (7) Reopen and migrate if older. (8) Emit `app:reloaded`; the frontend clears the cache and navigates to the Dashboard. |
 | Verification | A weekly job runs `integrity_check` on the newest backup. Failures raise a persistent notification. |

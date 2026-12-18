@@ -1,4 +1,4 @@
-//! Full-text search over courses, curriculum, lessons and deadlines (SQLite FTS5).
+//! Full-text search over courses, curriculum, lessons, deadlines, resources and notes (SQLite FTS5).
 //!
 //! The index holds one row per entity. Writes keep it current inside their own transaction
 //! (`reindex`); bulk changes (import, restore, sample removal, start-up) call `rebuild`.
@@ -18,6 +18,7 @@ pub enum Kind {
     Lesson,
     Deadline,
     Resource,
+    Note,
 }
 
 impl Kind {
@@ -29,6 +30,7 @@ impl Kind {
             Kind::Lesson => "lesson",
             Kind::Deadline => "deadline",
             Kind::Resource => "resource",
+            Kind::Note => "note",
         }
     }
 }
@@ -97,6 +99,15 @@ fn document(
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?,
+        // An untitled note is shown by the start of its text.
+        Kind::Note => conn
+            .query_row(
+                "SELECT CASE WHEN trim(title) = '' THEN substr(trim(body), 1, 60) ELSE title END, body, NULL
+                 FROM notes WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?,
     };
     Ok(row)
 }
@@ -120,7 +131,7 @@ pub fn reindex(conn: &Connection, kind: Kind, id: &str) -> AppResult<()> {
 pub fn rebuild(conn: &Connection) -> AppResult<usize> {
     conn.execute("DELETE FROM search_index", [])?;
     let mut n = 0;
-    let sources: [(Kind, &str); 6] = [
+    let sources: [(Kind, &str); 7] = [
         (Kind::Course, "SELECT id FROM courses"),
         (
             Kind::Unit,
@@ -133,6 +144,7 @@ pub fn rebuild(conn: &Connection) -> AppResult<usize> {
         (Kind::Lesson, "SELECT id FROM lessons"),
         (Kind::Deadline, "SELECT id FROM deadlines"),
         (Kind::Resource, "SELECT id FROM resources"),
+        (Kind::Note, "SELECT id FROM notes"),
     ];
     for (kind, sql) in sources {
         let ids = conn
@@ -154,7 +166,8 @@ pub fn prune(conn: &Connection) -> AppResult<()> {
            (entity_type = 'course' AND entity_id NOT IN (SELECT id FROM courses)) OR
            (entity_type IN ('unit','chapter','lesson') AND entity_id NOT IN (SELECT id FROM curriculum_nodes)) OR
            (entity_type = 'deadline' AND entity_id NOT IN (SELECT id FROM deadlines)) OR
-           (entity_type = 'resource' AND entity_id NOT IN (SELECT id FROM resources));",
+           (entity_type = 'resource' AND entity_id NOT IN (SELECT id FROM resources)) OR
+           (entity_type = 'note' AND entity_id NOT IN (SELECT id FROM notes));",
     )?;
     Ok(())
 }
@@ -194,9 +207,10 @@ pub fn search(conn: &Connection, input: &str, limit: usize) -> AppResult<Vec<Hit
          LEFT JOIN curriculum_nodes n ON n.id = s.entity_id AND s.entity_type IN ('unit','chapter','lesson')
          LEFT JOIN deadlines d ON d.id = s.entity_id AND s.entity_type = 'deadline'
          LEFT JOIN resources r ON r.id = s.entity_id AND s.entity_type = 'resource'
+         LEFT JOIN notes nt ON nt.id = s.entity_id AND s.entity_type = 'note'
          WHERE search_index MATCH ?1
            AND (s.course_id IS NULL OR c.deleted_at IS NULL OR s.entity_type = 'resource')
-           AND n.deleted_at IS NULL AND d.deleted_at IS NULL AND r.deleted_at IS NULL
+           AND n.deleted_at IS NULL AND d.deleted_at IS NULL AND r.deleted_at IS NULL AND nt.deleted_at IS NULL
          ORDER BY bm25(search_index, 4.0, 1.0)
          LIMIT ?2",
     )?;

@@ -185,6 +185,16 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
+/**
+ * Input styles. Full width by default; pass a width through `inputCls("w-40")` rather than
+ * appending it, because `w-full` comes later in the generated CSS and would win.
+ */
+export function inputCls(extra?: string): string {
+  if (!extra) return inputClass;
+  const base = /(^|\s)(w-|flex-1)/.test(extra) ? inputClass.replace(" w-full", "") : inputClass;
+  return `${base} ${extra}`;
+}
+
 export const inputClass =
   "h-8.5 w-full rounded-lg border border-line bg-input px-2.5 text-[13px] text-fg placeholder:text-subtle outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50";
 

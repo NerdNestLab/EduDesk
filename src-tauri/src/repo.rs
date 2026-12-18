@@ -8,6 +8,7 @@ use crate::db::now;
 use crate::error::{AppResult, invalid};
 use crate::models::*;
 use crate::search;
+use crate::workspace;
 
 // ───────────────────────────── reading ─────────────────────────────
 
@@ -206,6 +207,9 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
         deadlines,
         resources: load_resources(conn)?,
         collections: load_collections(conn)?,
+        templates: workspace::load_templates(conn)?,
+        notes: workspace::load_notes(conn)?,
+        todos: workspace::load_todos(conn)?,
     })
 }
 
@@ -527,7 +531,9 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
              OR EXISTS (SELECT 1 FROM calendar_events WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM holidays WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM resources WHERE is_sample = 1)",
+             OR EXISTS (SELECT 1 FROM resources WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM notes WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM todos WHERE is_sample = 1)",
         [],
         |r| r.get(0),
     )?)
@@ -576,6 +582,15 @@ pub fn apply_ops(conn: &mut Connection, ops: &[Op]) -> AppResult<()> {
                 Op::UpsertCollection { collection } => upsert_collection(tx, collection)?,
                 Op::DeleteCollection { id } => {
                     tx.execute("DELETE FROM collections WHERE id = ?1", [id])?;
+                }
+                Op::UpsertTemplate { template } => workspace::upsert_template(tx, template)?,
+                Op::DeleteTemplate { id } => {
+                    tx.execute("DELETE FROM lesson_templates WHERE id = ?1", [id])?;
+                }
+                Op::UpsertNote { note } => workspace::upsert_note(tx, note)?,
+                Op::UpsertTodo { todo } => workspace::upsert_todo(tx, todo)?,
+                Op::DeleteTodo { id } => {
+                    tx.execute("DELETE FROM todos WHERE id = ?1", [id])?;
                 }
             }
             if let Some((kind, id)) = op.search_target() {
@@ -1264,6 +1279,29 @@ pub fn import(
             upsert_deadline(tx, d)?;
             flag("deadlines", &d.id)?;
         }
+        for t in &data.templates {
+            if exists(tx, "lesson_templates", &t.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_template(tx, t)?;
+        }
+        for n in &data.notes {
+            if exists(tx, "notes", &n.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_note(tx, n)?;
+            flag("notes", &n.id)?;
+        }
+        for t in &data.todos {
+            if exists(tx, "todos", &t.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_todo(tx, t)?;
+            flag("todos", &t.id)?;
+        }
         search::rebuild(tx)?;
         Ok(rep)
     })
@@ -1278,6 +1316,8 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
         n += tx.execute("DELETE FROM deadlines WHERE is_sample = 1", [])?;
         // Sample resources carry no stored files, so nothing is left behind on disk.
         n += tx.execute("DELETE FROM resources WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM notes WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM todos WHERE is_sample = 1", [])?;
         tx.execute(
             "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
             [],
@@ -1451,6 +1491,7 @@ pub(crate) mod tests {
                 name: "Readings".into(),
                 position: 0,
             }],
+            ..Default::default()
         }
     }
 

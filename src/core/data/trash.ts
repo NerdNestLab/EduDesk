@@ -12,8 +12,8 @@ import type { ID } from "./types";
  * In the browser preview the removal is local only and Undo puts the items back.
  */
 
-type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "events" | "holidays" | "resources">;
-const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "events", "holidays", "resources"] as const;
+type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "events" | "holidays" | "resources" | "notes">;
+const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "events", "holidays", "resources", "notes"] as const;
 
 /** The ids of everything that goes with the item, per slice. */
 function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<ID>> {
@@ -44,6 +44,8 @@ function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<
   } else if (kind === "resource") {
     // Lessons keep their reference; it shows again when the resource is restored.
     out.resources.add(id);
+  } else if (kind === "note") {
+    out.notes.add(id);
   } else {
     out.deadlines.add(id);
   }
@@ -60,6 +62,7 @@ function labelOf(s: Slices, kind: TrashKind, id: ID): string {
     case "event": return s.events.find((x) => x.id === id)?.title ?? "Event";
     case "holiday": return s.holidays.find((x) => x.id === id)?.title ?? "Holiday";
     case "resource": return s.resources.find((x) => x.id === id)?.title ?? "Resource";
+    case "note": { const n = s.notes.find((x) => x.id === id); return n?.title || n?.body.trim().slice(0, 40) || "Untitled note"; }
   }
 }
 

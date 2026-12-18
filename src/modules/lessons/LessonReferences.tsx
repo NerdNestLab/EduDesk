@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, BookMarked, Library, Plus, Quote, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dialog } from "@/components/Dialog";
-import { Button, Card, IconButton, inputClass } from "@/components/ui";
+import { Button, Card, IconButton, inputCls } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
 import type { ID, LessonResource, Resource } from "@/core/data/types";
 import { CITE_STYLES, bibliography, citationOf, formatReference, inText, type CiteStyle } from "@/core/library/cite";
@@ -135,7 +135,7 @@ function ResourcePicker({ courseId, exclude, onClose, onPick }: { courseId: ID; 
       <div className="mb-3 flex items-center gap-3">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input autoFocus className={clsx(inputClass, "pl-8")} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, author, tag…" aria-label="Search the library" />
+          <input autoFocus className={inputCls("pl-8")} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, author, tag…" aria-label="Search the library" />
         </div>
         <label className="flex items-center gap-1.5 text-[12.5px] text-muted">
           <input type="checkbox" checked={onlyCourse} onChange={(e) => setOnlyCourse(e.target.checked)} /> This course only

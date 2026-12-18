@@ -161,6 +161,7 @@ export async function completeSetup(c: SetupChoices) {
     years: [{ id: yearId, ...c.year }],
     terms: c.terms.map((t) => ({ id: newId("t"), yearId, ...t })),
     courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [], resources: [], collections: [],
+    templates: [], notes: [], todos: [],
   }, false);
   await api.markInitialized();
   await reloadWorkspace();

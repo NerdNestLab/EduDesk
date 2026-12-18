@@ -141,6 +141,18 @@ Exit criteria (docs/08): importing 500 files does not block the UI ✔; DOI look
 
 Not in this milestone: OCR for scanned PDFs; citation styles other than APA and MLA; Zotero / BibTeX / RIS import and export (planned with Import/Export in M4); citations in exported documents (M4); a "replace file with new version" action.
 
+### 9.3.5 Milestone 4 Templates, Import/Export & Workspace status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0004-templates-export-archive-workspace.md`):
+- **Migration 0006** (`0006_workspace.sql`): `lesson_templates`, `notes`, `todos`, `entity_links` (+ unlink triggers). Tested on a copy of the real workspace (v3 → v6, `pre_migration` backup taken).
+- **Rust**: `export.rs` (document model → DOCX with docx-rs, PDF with embedded Typst; teacher text only as string literals; background font scan), `workspace.rs` (templates, notes, to-dos, links), `archive.rs` (`.edudesk-backup` create / inspect / unpack with manifest checksums and strict entry names). Notes in search and Trash. Commands: `export_document`, `export_open`, `archive_create`, `archive_inspect`, `archive_restore`.
+- **Frontend**: lesson export dialog (`src/core/export/document.ts`), template picker and editor (`TemplateDialogs.tsx`, `applyTemplate`), Workspace page with notes, to-dos and link picker (`src/modules/workspace/`), *Notes & to-dos* card on lessons and courses, CSV (`src/core/export/csv.ts`) with Settings → Import & export, archive card in Storage & backups. `inputCls()` fixes sized inputs app-wide.
+- Tests: 59 Rust (plus 2 ignored: live DOI lookup, export samples), 71 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: migration to v6; a note linked to a lesson and a to-do saved, linked and searchable; a lesson exported to Word and opened in Microsoft Word; lessons exported to CSV (17 rows, matching the database); an archive saved, a note moved to the Trash, the archive checked and restored (note back with its link, `pre_restore` backup taken). Template editor and applying a template with starter text checked in the browser preview.
+
+Exit criteria (docs/08): exports open in Word ✔ (LibreOffice is not installed on the test machine, so opening there is still to be checked; the files are plain WordprocessingML written by docx-rs); archive restore works ✔.
+
+Not in this milestone: XLSX import; Zotero / BibTeX / RIS; checklists and reminders in the workspace; scheduled archives or a second backup location; progress display for very large archives; deleting academic years and terms.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

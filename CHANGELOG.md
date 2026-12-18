@@ -2,7 +2,20 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
-## Unreleased: Milestone 3, Resources & Files (2026-12-18)
+## Unreleased: Milestone 4, Templates, Import/Export & Workspace (2026-12-18)
+
+### Added
+- **Export lessons to PDF and Word.** The lesson toolbar's *Export* opens a dialog: PDF or Word, A4 or US Letter (preset from your region), and what to include (objectives, timeline, each lesson section, references in APA or MLA). The after-class reflection is left out unless you tick it. Choices are remembered. After saving, *Open* shows the file. PDFs are laid out on your computer (no internet needed) with a clean title block, timeline table and page numbers; Word files open for editing in Word and LibreOffice.
+- **Your own lesson templates.** *Templates* in a lesson timeline now lists *Your templates* above the built-in ones. Make a new one, copy a built-in to adjust it, or save a lesson's timeline as a template (bookmark button in the timeline). A template has named parts with their minutes (stored as proportions, so it fits any class length) and can carry starter text for the lesson sections and starter objectives, which only fill what a lesson leaves empty.
+- **Personal Workspace** (Workspace in the sidebar): notes and to-dos. Notes have a title, text, pinning and links to courses, units, lessons, library items, deadlines and calendar events; they are saved as you type, searchable from the command palette and go to the Trash. To-dos have optional due dates (overdue ones in red), links, and Undo when deleted. Lessons and courses show their linked notes and to-dos in a *Notes & to-dos* card.
+- **CSV import and export** (Settings → Import & export). Export lessons, deadlines, to-dos, library references or courses for Excel, LibreOffice or Google Sheets. Import lessons (into a course, with units created by name), deadlines and to-dos from a spreadsheet: columns are recognised by name in any order, comma, semicolon or tab separated; a preview lists every row and its problem, if any, before anything is added. Imports only add; they never change or remove what you have.
+- **Full backup archive** (Settings → Storage & backups). *Save archive* writes the whole workspace, database and every library file, to one `.edudesk-backup` file to keep on another drive or take to another computer. *Restore from archive* checks every file's checksum and the database first, shows what the archive holds, and keeps your current workspace as a backup before replacing it.
+
+### Changed
+- Database schema v6 (`0006_workspace.sql`): `lesson_templates`, `notes`, `todos`, `entity_links` (with triggers that remove links when either side is deleted for good). Upgrading takes a `pre_migration` backup first (tested on a copy of a v3 workspace).
+- Inputs with a set width (lesson date and length, Settings fields, repeat options in events) now keep that width; before, they stretched to the full row.
+
+## Milestone 3, Resources & Files (2026-12-18)
 
 ### Added
 - **Library** (Teaching → Library): books, papers, slides, worksheets, images, audio, video and links in one place, filed by course, in collections and with tags. List and grid views, sorting by date added, title, first author or year.

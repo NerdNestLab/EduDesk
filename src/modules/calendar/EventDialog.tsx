@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Repeat, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dialog } from "@/components/Dialog";
-import { Button, Field, Toggle, inputClass, textareaClass } from "@/components/ui";
+import { Button, Field, inputClass, inputCls, textareaClass, Toggle } from "@/components/ui";
 import { newId } from "@/core/data/ids";
 import { useWorkspace } from "@/core/data/store";
 import type { CalendarEvent, EventKind, ID } from "@/core/data/types";
@@ -240,7 +240,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
           <div className="col-span-6 rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Repeat size={14} className="text-subtle" />
-              <select className={clsx(inputClass, "w-auto")} value={mode} onChange={(e) => setMode(e.target.value as RepeatMode)} aria-label="Repeat">
+              <select className={inputCls("w-auto")} value={mode} onChange={(e) => setMode(e.target.value as RepeatMode)} aria-label="Repeat">
                 <option value="none">Does not repeat</option>
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
@@ -252,7 +252,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
               {mode !== "none" && mode !== "custom" && (
                 <label className="flex items-center gap-1.5 text-[13px] text-muted">
                   every
-                  <input type="number" min={1} max={52} className={clsx(inputClass, "w-14")} value={interval} onChange={(e) => setInterval(Math.max(1, Number(e.target.value) || 1))} />
+                  <input type="number" min={1} max={52} className={inputCls("w-14")} value={interval} onChange={(e) => setInterval(Math.max(1, Number(e.target.value) || 1))} />
                   {{ daily: "day(s)", weekly: "week(s)", "monthly-day": "month(s)", "monthly-nth": "month(s)", yearly: "year(s)" }[mode]}
                 </label>
               )}
@@ -278,14 +278,14 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
             {mode !== "none" && mode !== "custom" && (
               <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13px] text-muted">
                 Ends
-                <select className={clsx(inputClass, "w-auto")} value={endMode} onChange={(e) => setEndMode(e.target.value as EndMode)} aria-label="Ends">
+                <select className={inputCls("w-auto")} value={endMode} onChange={(e) => setEndMode(e.target.value as EndMode)} aria-label="Ends">
                   <option value="until">on</option>
                   <option value="count">after</option>
                   <option value="never">never</option>
                 </select>
                 {endMode === "until" && (
                   <>
-                    <input type="date" className={clsx(inputClass, "w-auto")} min={date} value={until} onChange={(e) => setUntil(e.target.value)} />
+                    <input type="date" className={inputCls("w-auto")} min={date} value={until} onChange={(e) => setUntil(e.target.value)} />
                     {termOf && until !== termOf.endDate && (
                       <Button size="sm" variant="ghost" onClick={() => setUntil(termOf.endDate)}>End of {termOf.name}</Button>
                     )}
@@ -293,7 +293,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                 )}
                 {endMode === "count" && (
                   <>
-                    <input type="number" min={1} max={500} className={clsx(inputClass, "w-16")} value={count} onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))} />
+                    <input type="number" min={1} max={500} className={inputCls("w-16")} value={count} onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))} />
                     times
                   </>
                 )}

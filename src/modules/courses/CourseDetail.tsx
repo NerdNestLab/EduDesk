@@ -17,6 +17,7 @@ import { STATUS_META } from "@/modules/dashboard/widgets";
 import { LEVEL_LABEL } from "./CoursesPage";
 import { GradesTab } from "./GradesTab";
 import { ResourcesTab } from "./ResourcesTab";
+import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
 
 type TabId = "overview" | "curriculum" | "lessons" | "resources" | "grades";
 
@@ -188,6 +189,7 @@ function OverviewTab({ course: c }: { course: Course }) {
             ))}
           </dl>
         </Card>
+        <LinkedWorkspaceCard about={{ kind: "course", id: c.id }} />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import type {
   AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, Lesson, LessonComponent,
-  LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday, Resource, Collection,
+  LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday, Resource, Collection, Note, Todo,
 } from "./types";
 import { addDays, localDay, startOfWeek } from "@/core/calendar/dates";
 
@@ -329,4 +329,29 @@ export const seedResources: Resource[] = [
       issued: { "date-parts": [[2018]] }, publisher: "OpenStax", URL: "https://openstax.org/details/books/biology-2e",
     },
   },
+];
+
+// ── Personal workspace ──
+const day = (offset: number) => addDays(localDay(now), offset);
+
+export const seedNotes: Note[] = [
+  {
+    id: "note-lab-ideas", title: "Ideas for the membrane lab", pinned: true,
+    body: "Try the soap-bubble demo again, but with glycerol so the bubbles last longer.\n\n- Ask the stockroom about dialysis tubing\n- Pair weaker groups with a lab buddy",
+    links: [{ kind: "lesson", id: "l3" }, { kind: "course", id: "c-bio201" }],
+    createdAt: now.toISOString(), updatedAt: now.toISOString(),
+  },
+  {
+    id: "note-journal-club", title: "Journal club: papers to consider", pinned: false,
+    body: "Students liked the Watson & Crick paper. Next term: one methods paper and one review.",
+    links: [{ kind: "course", id: "c-bio410" }, { kind: "resource", id: "res-watson1953" }],
+    createdAt: now.toISOString(), updatedAt: now.toISOString(),
+  },
+];
+
+export const seedTodos: Todo[] = [
+  { id: "todo-1", text: "Book the teaching lab for the osmosis practical", due: day(2), done: false, position: 0, links: [{ kind: "course", id: "c-bio201" }], createdAt: now.toISOString() },
+  { id: "todo-2", text: "Print exit tickets", due: day(0), done: false, position: 1, links: [], createdAt: now.toISOString() },
+  { id: "todo-3", text: "Email the TA about grading lab report 4", due: null, done: false, position: 2, links: [{ kind: "deadline", id: "d1" }], createdAt: now.toISOString() },
+  { id: "todo-4", text: "Update the syllabus with the new exam date", due: null, done: true, position: 3, links: [], createdAt: now.toISOString() },
 ];

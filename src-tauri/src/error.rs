@@ -53,6 +53,16 @@ impl Serialize for AppError {
     }
 }
 
+/// Writing or reading a zip file (backup archives).
+impl From<zip::result::ZipError> for AppError {
+    fn from(e: zip::result::ZipError) -> Self {
+        match e {
+            zip::result::ZipError::Io(io) => AppError::Io(io),
+            other => AppError::Validation(format!("zip file error: {other}")),
+        }
+    }
+}
+
 pub type AppResult<T> = Result<T, AppError>;
 
 pub fn invalid<T>(msg: impl Into<String>) -> AppResult<T> {

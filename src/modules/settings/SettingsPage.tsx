@@ -1,23 +1,25 @@
 import clsx from "clsx";
 import {
-  Bot, Check, ClipboardCopy, Cpu, Database, Info, Keyboard, KeyRound, Monitor, Moon, Palette, ScrollText, Shield, Sun, Trash2, UserRound, Workflow,
+  ArrowLeftRight, Bot, Check, ClipboardCopy, Cpu, Database, Info, Keyboard, KeyRound, Monitor, Moon, Palette, ScrollText, Shield, Sun, Trash2, UserRound, Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { LogoMark, Wordmark } from "@/components/Logo";
-import { Badge, Button, Card, inputClass, Kbd, Toggle } from "@/components/ui";
+import { Badge, Button, Card, inputCls, Kbd, Toggle } from "@/components/ui";
 import { api, isDesktop, type DataInfo } from "@/core/data/backend";
 import { useUI, type TeachingLevel, type ThemePref } from "@/core/state/ui";
 import { DataSection } from "./DataSection";
 import { TrashSection } from "./TrashSection";
+import { TransferSection } from "./TransferSection";
 import { diagnosticsText } from "./diagnostics";
 
-type Section = "appearance" | "ai" | "data" | "trash" | "privacy" | "shortcuts" | "about";
+type Section = "appearance" | "ai" | "data" | "transfer" | "trash" | "privacy" | "shortcuts" | "about";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Palette }> = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "ai", label: "AI providers", icon: Bot },
   { id: "data", label: "Storage & backups", icon: Database },
+  { id: "transfer", label: "Import & export", icon: ArrowLeftRight },
   { id: "trash", label: "Trash", icon: Trash2 },
   { id: "privacy", label: "Privacy", icon: Shield },
   { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
@@ -52,6 +54,7 @@ export function SettingsPage() {
         {section === "appearance" && <Appearance />}
         {section === "ai" && <AIProviders />}
         {section === "data" && <DataSection />}
+        {section === "transfer" && <TransferSection />}
         {section === "trash" && <TrashSection />}
         {section === "privacy" && <Privacy />}
         {section === "shortcuts" && <Shortcuts />}
@@ -82,11 +85,11 @@ function Profile() {
   return (
     <Card title="Profile" icon={UserRound}>
       <Row title="Your name" desc="Used only for the dashboard greeting; stays on this computer.">
-        <input className={clsx(inputClass, "w-56")} value={draft} maxLength={60} placeholder="Optional"
+        <input className={inputCls("w-56")} value={draft} maxLength={60} placeholder="Optional"
           onChange={(e) => setDraft(e.target.value)} onBlur={() => draft.trim() !== name && setProfile({ teacherName: draft.trim() })} />
       </Row>
       <Row title="Teaching level" desc="Tunes suggestions such as module presets.">
-        <select className={clsx(inputClass, "w-56")} value={level ?? ""} onChange={(e) => setProfile({ teachingLevel: (e.target.value || null) as TeachingLevel | null })}>
+        <select className={inputCls("w-56")} value={level ?? ""} onChange={(e) => setProfile({ teachingLevel: (e.target.value || null) as TeachingLevel | null })}>
           <option value="">Not set</option>
           <option value="primary">Primary / elementary</option>
           <option value="secondary">Middle & high school</option>

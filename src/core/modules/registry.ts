@@ -148,9 +148,9 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "workspace", name: "Personal Workspace", shortName: "Workspace", icon: "StickyNote", version: "0.1.0",
     description: "Notes, research ideas, to-dos and checklists — linked to courses and lessons.",
-    category: "optional", group: "workspace", phase: 2, status: "planned", dependencies: [],
-    permissions: ["db"], dataOwned: ["notes", "todos", "checklists"], enabledByDefault: true,
-    capabilities: ["Notes with links to any course, lesson or document", "To-dos, reminders and checklists", "Drafts and archive"],
+    category: "optional", group: "workspace", phase: 2, status: "preview", dependencies: [],
+    permissions: ["db"], dataOwned: ["notes", "todos", "entity_links"], enabledByDefault: true,
+    capabilities: ["Notes linked to courses, units, lessons, readings, deadlines and events", "To-dos with due dates, also on each lesson and course", "Notes are searchable and go to the Trash"],
   },
   {
     id: "packages", name: "Course Packages", shortName: "Packages", icon: "PackageOpen", version: "0.1.0",

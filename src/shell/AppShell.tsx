@@ -18,6 +18,7 @@ import { CoursesPage } from "@/modules/courses/CoursesPage";
 import { LessonPlannerPage } from "@/modules/lessons/LessonPlannerPage";
 import { CalendarPage } from "@/modules/calendar/CalendarPage";
 import { LibraryPage } from "@/modules/library/LibraryPage";
+import { WorkspacePage } from "@/modules/workspace/WorkspacePage";
 import { ModuleManagerPage } from "@/modules/module-manager/ModuleManagerPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { PlannedModulePage } from "@/modules/planned/PlannedModulePage";
@@ -29,6 +30,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   lessons: LessonPlannerPage,
   calendar: CalendarPage,
   library: LibraryPage,
+  workspace: WorkspacePage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

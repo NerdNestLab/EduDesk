@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type {
   AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, ID, Lesson, LessonComponent,
-  Objective, RecentDocument, Term, Unit, CalendarEvent, Holiday, Resource, Collection, BlobInfo,
+  Objective, RecentDocument, Term, Unit, CalendarEvent, Holiday, Resource, Collection, BlobInfo, LessonTemplate, Note, Todo,
 } from "./types";
 import * as seed from "./seed";
 import { newId } from "./ids";
@@ -32,6 +32,9 @@ export interface WorkspaceState {
   deadlines: Deadline[];
   resources: Resource[];
   collections: Collection[];
+  templates: LessonTemplate[];
+  notes: Note[];
+  todos: Todo[];
   recentDocs: RecentDocument[];
   notifications: AppNotification[];
   gradeCategories: GradeCategory[];
@@ -67,6 +70,16 @@ export interface WorkspaceState {
   saveCollection: (c: Collection) => void;
   /** Remove a collection; its resources stay in the library. */
   deleteCollection: (id: ID) => void;
+  /** Create or replace one of the teacher's lesson templates. */
+  saveTemplate: (t: LessonTemplate) => void;
+  /** Remove a template; lessons made from it are unchanged. */
+  deleteTemplate: (id: ID) => void;
+  /** Create or replace a note (move it to the Trash with moveToTrash("note", id)). */
+  saveNote: (n: Note) => void;
+  saveTodos: (list: Todo[]) => void;
+  deleteTodo: (id: ID) => void;
+  /** Add rows read from a file (CSV import): new units, lessons, deadlines and to-dos only. */
+  addImportedRows: (rows: { units: Unit[]; lessons: Lesson[]; deadlines: Deadline[]; todos: Todo[] }) => void;
   markAllNotificationsRead: () => void;
   notify: (n: Omit<AppNotification, "id" | "at" | "read">) => void;
   updateGrade: (rowId: ID, categoryId: ID, value: number | null) => void;
@@ -98,6 +111,9 @@ export function sampleWorkspace(): WorkspaceData {
     deadlines: seed.seedDeadlines,
     resources: seed.seedResources,
     collections: seed.seedCollections,
+    templates: [],
+    notes: seed.seedNotes,
+    todos: seed.seedTodos,
   };
 }
 
@@ -113,7 +129,7 @@ export function labelledSampleWorkspace(): WorkspaceData {
 
 const emptyWorkspace = (): WorkspaceData => ({
   years: [], terms: [], courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [],
-  resources: [], collections: [],
+  resources: [], collections: [], templates: [], notes: [], todos: [],
 });
 
 /** New ids for a lesson's children, so a copy never shares rows with its source. */
@@ -353,6 +369,55 @@ export const useWorkspace = create<WorkspaceState>()(
         queue(...members.map((resource) => ({ op: "upsertResource" as const, resource })), { op: "deleteCollection", id });
       },
 
+      saveTemplate: (t) => {
+        const saved = { ...t, builtIn: undefined, updatedAt: stamp() };
+        set((s) => ({ templates: s.templates.some((x) => x.id === t.id) ? s.templates.map((x) => (x.id === t.id ? saved : x)) : [...s.templates, saved] }));
+        queue({ op: "upsertTemplate", template: saved });
+      },
+
+      deleteTemplate: (id) => {
+        set((s) => ({ templates: s.templates.filter((t) => t.id !== id) }));
+        queue({ op: "deleteTemplate", id });
+      },
+
+      saveNote: (n) => {
+        const saved = { ...n, updatedAt: stamp(), createdAt: n.createdAt || stamp() };
+        set((s) => ({ notes: [saved, ...s.notes.filter((x) => x.id !== n.id)] }));
+        queue({ op: "upsertNote", note: saved });
+      },
+
+      saveTodos: (list) => {
+        const saved = list.map((t) => ({ ...t, createdAt: t.createdAt || stamp() }));
+        set((s) => {
+          const byId = new Map(saved.map((t) => [t.id, t]));
+          return { todos: [...s.todos.map((t) => byId.get(t.id) ?? t), ...saved.filter((t) => !s.todos.some((x) => x.id === t.id))] };
+        });
+        queue(...saved.map((todo) => ({ op: "upsertTodo" as const, todo })));
+      },
+
+      deleteTodo: (id) => {
+        set((s) => ({ todos: s.todos.filter((t) => t.id !== id) }));
+        queue({ op: "deleteTodo", id });
+      },
+
+      addImportedRows: ({ units, lessons, deadlines, todos }) => {
+        const at = stamp();
+        const ls = lessons.map((l) => ({ ...l, updatedAt: at }));
+        const ts = todos.map((t) => ({ ...t, createdAt: t.createdAt || at }));
+        set((s) => ({
+          units: [...s.units, ...units],
+          lessons: [...s.lessons, ...ls],
+          deadlines: [...s.deadlines, ...deadlines],
+          todos: [...s.todos, ...ts],
+        }));
+        queue(
+          ...units.map((unit) => ({ op: "upsertUnit" as const, unit })),
+          ...ls.map((lesson) => ({ op: "upsertLesson" as const, lesson })),
+          ...deadlines.map((deadline) => ({ op: "upsertDeadline" as const, deadline })),
+          ...ts.map((todo) => ({ op: "upsertTodo" as const, todo })),
+        );
+      },
+
       markAllNotificationsRead: () => set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
 
       notify: (n) =>
@@ -371,12 +436,13 @@ export const useWorkspace = create<WorkspaceState>()(
       name: "edudesk.preview.workspace.v1",
       // The desktop app never keeps workspace data in the webview's storage.
       storage: createJSONStorage(() => (isDesktop ? noStorage : localStorage)),
-      version: 3,
-      // v1 kept a fixed weekly schedule, v2 had no library; the preview simply starts again from the sample.
+      version: 4,
+      // Older previews lack the library or the workspace; the preview simply starts again from the sample.
       migrate: () => ({ ...sampleWorkspace(), ...previewExtras() }) as unknown as WorkspaceState,
       partialize: (s) => ({
         years: s.years, terms: s.terms, courses: s.courses, units: s.units, chapters: s.chapters, lessons: s.lessons,
         events: s.events, holidays: s.holidays, deadlines: s.deadlines, resources: s.resources, collections: s.collections,
+        templates: s.templates, notes: s.notes, todos: s.todos,
         recentDocs: s.recentDocs, notifications: s.notifications,
         gradeCategories: s.gradeCategories, gradeRows: s.gradeRows,
       }),

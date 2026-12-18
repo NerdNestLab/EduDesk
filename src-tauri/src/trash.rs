@@ -26,6 +26,7 @@ pub enum Kind {
     Event,
     Holiday,
     Resource,
+    Note,
 }
 
 impl Kind {
@@ -39,6 +40,7 @@ impl Kind {
             "event" => Kind::Event,
             "holiday" => Kind::Holiday,
             "resource" => Kind::Resource,
+            "note" => Kind::Note,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -101,6 +103,10 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
         )?,
         Kind::Resource => tx.execute(
             "UPDATE resources SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Note => tx.execute(
+            "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
             params![id, ts],
         )?,
         Kind::Event => tx.execute(
@@ -210,6 +216,15 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         .query_map([], row_to_item)?
         .collect::<Result<Vec<_>, _>>()?,
     );
+    items.extend(
+        conn.prepare(
+            "SELECT 'note', id, CASE WHEN trim(title) = '' THEN substr(trim(body), 1, 60) ELSE title END,
+                    NULL, NULL, 0, deleted_at
+             FROM notes WHERE deleted_at IS NOT NULL",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -246,6 +261,10 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
         )?,
         Kind::Resource => tx.execute(
             "UPDATE resources SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Note => tx.execute(
+            "UPDATE notes SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
         Kind::Event => {
@@ -328,6 +347,10 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM resources WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
+        Kind::Note => tx.execute(
+            "DELETE FROM notes WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
         Kind::Event => tx.execute(
             "DELETE FROM calendar_events WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
@@ -361,6 +384,7 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
     )?;
     n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM resources WHERE deleted_at < ?1", [cutoff])?;
+    n += tx.execute("DELETE FROM notes WHERE deleted_at < ?1", [cutoff])?;
     if n > 0 {
         tidy_after_delete(&tx)?;
     }
@@ -376,7 +400,8 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM deadlines WHERE deleted_at < ?1)
               + (SELECT count(*) FROM calendar_events WHERE deleted_at < ?1)
               + (SELECT count(*) FROM holidays WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM resources WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM resources WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM notes WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)

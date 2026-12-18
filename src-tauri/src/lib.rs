@@ -1,8 +1,10 @@
+mod archive;
 mod backup;
 mod citation;
 mod commands;
 mod db;
 mod error;
+mod export;
 mod extract;
 mod library;
 mod models;
@@ -10,6 +12,7 @@ mod repo;
 mod search;
 mod state;
 mod trash;
+mod workspace;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -209,6 +212,7 @@ pub fn run() {
             app.asset_protocol_scope().allow_directory(&files, true)?;
             start_backup_scheduler(st.clone());
             commands::start_text_indexer(app.handle().clone(), st.clone());
+            export::warm_up();
             app.manage(st);
             Ok(())
         })
@@ -235,6 +239,9 @@ pub fn run() {
             commands::backup_set_pinned,
             commands::backup_delete,
             commands::backup_restore,
+            commands::archive_create,
+            commands::archive_inspect,
+            commands::archive_restore,
             commands::open_folder,
             commands::file_open_text,
             commands::file_save_text,
@@ -245,6 +252,8 @@ pub fn run() {
             commands::resource_text,
             commands::citation_lookup,
             commands::open_url,
+            commands::export_document,
+            commands::export_open,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

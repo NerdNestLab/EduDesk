@@ -74,6 +74,51 @@ export interface Lesson {
   updatedAt: string;
 }
 
+/** One part of a lesson template's timeline, with its share of the class time (shares add up to 1). */
+export interface TemplatePart { kind: ComponentKind; title: string; share: number }
+
+/**
+ * A lesson structure: timeline parts, plus optional starter text for the lesson sections and
+ * starter objectives. Starters only fill what a lesson leaves empty.
+ */
+export interface LessonTemplate {
+  id: ID;
+  name: string;
+  description: string;
+  parts: TemplatePart[];
+  sections: Partial<LessonSections>;
+  objectives: string[];
+  position: number;
+  updatedAt: string;
+  /** Ships with the app and cannot be changed (copy it to make your own version). */
+  builtIn?: boolean;
+}
+
+/** What a note or to-do can be about. */
+export type LinkKind = "course" | "unit" | "lesson" | "resource" | "deadline" | "event";
+export interface EntityRef { kind: LinkKind; id: ID }
+
+export interface Note {
+  id: ID;
+  title: string;
+  body: string;
+  pinned: boolean;
+  links: EntityRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Todo {
+  id: ID;
+  text: string;
+  /** YYYY-MM-DD. */
+  due: string | null;
+  done: boolean;
+  position: number;
+  links: EntityRef[];
+  createdAt: string;
+}
+
 /** A resource used or cited in a lesson; `locator` says where ("p. 12", "ch. 3"). */
 export interface LessonResource { resourceId: ID; locator: string }
 
