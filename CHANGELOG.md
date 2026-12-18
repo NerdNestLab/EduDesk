@@ -2,6 +2,29 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 8, Assessments (2026-12-18)
+
+### Added
+- **Assessments** (Teaching in the sidebar), with a course picker and three tabs. *Add sample questions* gives the first sample course eight questions, a rubric and a quiz.
+- **Question bank.** Seven types: multiple choice, multiple answers, true/false, short answer (several accepted answers), numeric (with a margin and a unit), matching and essay (answer lines, marking guidance, a rubric). Each question has points, difficulty, Bloom level, tags, the course outcomes it assesses, an optional lesson and a source. Questions belong to a course or to the shared bank. Mistakes are named when you save (two right answers on a single-answer question, a matching question with one pair, an outcome from another course). Search and filter by type and tag; questions go to the Trash.
+- **Import questions** in Moodle's GIFT format, pasted or from a file: every type above is read, titles and categories become tags, anything unreadable is listed, and either all questions are added or none.
+- **Quizzes, tests and exams** built from bank questions, *random pools* ("draw 3 questions tagged photosynthesis, easy or medium, shared ones included", with how many are available) and *part headings* with their own instructions; points can be changed per item; due date, time allowed, instructions and a rubric for the whole task.
+- **Versions A, B, C…** Each is a fixed paper: pools drawn, questions shuffled within each part, options shuffled except those you pin and "None/All of the above", matching columns mixed, and its own answer key. Versions keep their wording when questions change later and are marked *Out of date*; *Remake all* or *Add more*. If a pool cannot be filled, you are told which and how many questions match. *Preview* shows a version with or without answers.
+- **Print or export** papers, answer keys or both, for one or several versions, as PDF or Word, on A4 or US Letter, with a name and date line and points if you want them; each version and each key starts on a new page.
+- **Rubrics**: levels across (with points), criteria down (with weights and outcomes), a description in every cell; the maximum score is shown. Use them for essay questions or a whole assignment.
+- **AI drafts** (with the AI Assistant on): *Draft with AI* writes questions from a lesson or from library pages, of the types and number you choose; each draft passes the same checks as a saved question, drafts from pages quote them and EduDesk looks the quotation up, and only those you tick are added, labelled *AI draft* (*AI draft, edited* once you change the wording). Rubrics can be drafted for an assessment or a task you describe and open in the editor to change before saving. Both go through *What will be sent*; no student data is ever included.
+- The course *Grades* tab links to the course's assessments.
+
+### Changed
+- Database schema v10 (`0010_assessments.sql`): `questions`, `question_tags`, `question_outcomes`, `rubrics`, `rubric_levels`, `rubric_criteria`, `rubric_descriptors`, `assessments`, `assessment_items`, `assessment_versions`; `ai_analyses` accepts question and rubric drafts. Upgrading takes a `pre_migration` backup first.
+- Exported documents can have lettered option lists, ruled answer lines and page breaks.
+- The Trash in Settings lists questions, assessments and rubrics.
+- The sidebar calls the module *Assessments* (was *Grading*); the gradebook comes in Milestone 9.
+
+### Fixed (found while testing on a copy of real data)
+- New questions, rubrics and quizzes could not be saved ("needs an id"); they now get one on first save.
+- The quiz's shuffle switches now show their labels.
+
 ## Unreleased: Milestone 7, Students (2026-12-18)
 
 ### Added

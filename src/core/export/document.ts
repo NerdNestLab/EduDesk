@@ -9,8 +9,12 @@ export interface Run { text: string; bold?: boolean; italic?: boolean }
 export type Block =
   | { type: "heading"; level: 1 | 2; text: string }
   | { type: "paragraph"; runs: Run[] }
-  | { type: "list"; ordered: boolean; items: Run[][] }
-  | { type: "table"; header: string[]; rows: string[][]; widths?: number[] };
+  /** `letters`: an ordered list numbered A., B., C. (answer options). */
+  | { type: "list"; ordered: boolean; letters?: boolean; items: Run[][] }
+  | { type: "table"; header: string[]; rows: string[][]; widths?: number[] }
+  /** Ruled lines to write an answer on. */
+  | { type: "lines"; count: number }
+  | { type: "pageBreak" };
 export type Paper = "a4" | "us-letter";
 export interface ExportDocument {
   title: string;

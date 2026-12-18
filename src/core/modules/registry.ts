@@ -68,11 +68,17 @@ export const MODULES: ModuleManifest[] = [
     capabilities: ["Class list import from CSV, Excel or OpenDocument, with a preview", "Attendance registers and participation in every course", "Random groups you can adjust and keep", "Optional passphrase lock, retention reminders and erasure that reaches backups"],
   },
   {
-    id: "assessments", name: "Assessments & Grading", shortName: "Grading", icon: "ClipboardCheck", version: "0.1.0",
-    description: "Question bank, exams, rubrics and a per-course gradebook with dashboards.",
-    category: "optional", group: "teaching", phase: 4, status: "planned", dependencies: ["courses"],
+    id: "assessments", name: "Assessments & Grading", shortName: "Assessments", icon: "ClipboardCheck", version: "0.1.0",
+    description: "Question bank, exams with randomised versions, rubrics and printable papers; the per-course gradebook follows.",
+    category: "optional", group: "teaching", phase: 4, status: "preview", dependencies: ["courses"],
     permissions: ["db", "student-records"], dataOwned: ["questions", "assessments", "rubrics", "grades", "grade_categories"], enabledByDefault: true,
-    capabilities: ["Question bank with randomized exams", "Weighted categories, custom scales and rubrics", "Grade sheet + dashboard inside every course", "Grade distribution and item analysis"],
+    capabilities: [
+      "Question bank: seven question types, tags, outcomes, import from Moodle's GIFT format",
+      "Quizzes and exams with parts and random pools; versions A, B, C with answer keys",
+      "Rubrics with levels, weighted criteria and outcome links",
+      "Papers and keys as PDF or Word; AI drafts of questions and rubrics, checked before you add them",
+      "Next: weighted categories, grade sheet and dashboards inside every course",
+    ],
   },
   {
     id: "substitute", name: "Substitute Teacher Mode", shortName: "Substitute", icon: "UserRoundCheck", version: "0.1.0",

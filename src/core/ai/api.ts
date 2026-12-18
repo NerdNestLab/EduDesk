@@ -86,7 +86,7 @@ export interface AiRequest {
   analysis?: AnalysisSpec | null;
 }
 
-export type AnalysisKind = "paper" | "textbook" | "review";
+export type AnalysisKind = "paper" | "textbook" | "review" | "questions" | "rubric";
 export type PaperMode = "lesson" | "journal_club" | "case_study";
 
 export interface AnalysisSpec {
@@ -98,6 +98,8 @@ export interface AnalysisSpec {
   fromPage?: number | null;
   toPage?: number | null;
   mode?: PaperMode | null;
+  /** Rubric drafts: the assessment the rubric is for. */
+  assessmentId?: string | null;
 }
 
 /** A library file as an AI source. Printed page = physical page + offset. */
@@ -154,6 +156,36 @@ export interface ReviewResult {
   strengths: string[];
   checks: Array<{ area: ReviewArea; rating: "good" | "improve" | "missing"; comment: string; suggestion: string }>;
   objectives: Array<{ text: string; measurable: boolean; bloom: string; rewrite: string }>;
+}
+
+/** A drafted question (analysis kind "questions"); `problems` empty when it can be added as it is. */
+export interface DraftQuestion {
+  kind: string;
+  stem: string;
+  options: Array<{ text: string; correct: boolean }>;
+  answer: boolean | null;
+  answers: string[];
+  value: number | null;
+  tolerance: number;
+  unit: string;
+  pairs: Array<{ left: string; right: string }>;
+  guidance: string;
+  explanation: string;
+  difficulty: string;
+  bloom: string;
+  quote: string;
+  page: string;
+  check: QuoteCheck | null;
+  problems: string[];
+}
+export interface QuestionsResult { questions: DraftQuestion[] }
+
+export interface RubricResult {
+  title: string;
+  description: string;
+  levels: Array<{ label: string; points: number }>;
+  criteria: Array<{ title: string; description: string; outcome: string; descriptors: string[] }>;
+  problems: string[];
 }
 
 export interface SourceUsed { title: string; pageKind: string; offset: number; from: number; to: number; label: string }

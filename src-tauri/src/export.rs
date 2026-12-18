@@ -43,8 +43,16 @@ pub enum Block {
     },
     List {
         ordered: bool,
+        /// Ordered with A., B., C. (answer options) instead of 1., 2., 3.
+        #[serde(default)]
+        letters: bool,
         items: Vec<Vec<Run>>,
     },
+    /// Ruled lines to write an answer on.
+    Lines {
+        count: u8,
+    },
+    PageBreak,
     /// `widths` are relative column widths (default: equal).
     Table {
         header: Vec<String>,
@@ -101,6 +109,7 @@ impl Document {
                         out.extend(row.iter_mut());
                     }
                 }
+                Block::Lines { .. } | Block::PageBreak => {}
             }
         }
         out
@@ -236,9 +245,29 @@ pub fn to_docx(doc: &Document) -> AppResult<Vec<u8>> {
                 }
                 d = d.add_paragraph(p);
             }
-            Block::List { ordered, items } => {
+            Block::Lines { count } => {
+                for _ in 0..(*count).min(60) {
+                    d = d.add_paragraph(
+                        Paragraph::new()
+                            .line_spacing(LineSpacing::new().before(160).after(0))
+                            .add_run(DRun::new().add_text("_".repeat(84)).color("A6A6A6")),
+                    );
+                }
+            }
+            Block::PageBreak => {
+                d = d.add_paragraph(
+                    Paragraph::new().add_run(DRun::new().add_break(docx_rs::BreakType::Page)),
+                );
+            }
+            Block::List {
+                ordered,
+                letters,
+                items,
+            } => {
                 for (i, item) in items.iter().enumerate() {
-                    let marker = if *ordered {
+                    let marker = if *ordered && *letters {
+                        format!("{}.\t", crate::assessments::paper::letter(i))
+                    } else if *ordered {
                         format!("{}.\t", i + 1)
                     } else {
                         "•\t".to_string()
@@ -408,9 +437,23 @@ pub fn typst_source(doc: &Document) -> String {
                 s.push_str(&runs_markup(runs));
                 s.push('\n');
             }
-            Block::List { ordered, items } => {
-                let f = if *ordered { "enum" } else { "list" };
-                s.push_str(&format!("#{f}(\n"));
+            Block::Lines { count } => {
+                s.push_str(&format!(
+                    "#for _ in range({}) [#v(1.3em, weak: false) #line(length: 100%, stroke: 0.5pt + luma(165))]\n",
+                    (*count).min(60)
+                ));
+            }
+            Block::PageBreak => s.push_str("#pagebreak(weak: true)\n"),
+            Block::List {
+                ordered,
+                letters,
+                items,
+            } => {
+                s.push_str(match (*ordered, *letters) {
+                    (true, true) => "#enum(numbering: \"A.\",\n",
+                    (true, false) => "#enum(\n",
+                    _ => "#list(\n",
+                });
                 for item in items {
                     s.push_str(&format!("  [{}],\n", runs_markup(item)));
                 }
@@ -562,11 +605,28 @@ mod tests {
                 },
                 Block::List {
                     ordered: true,
+                    letters: false,
                     items: vec![vec![Run {
                         text: "Explain membrane fluidity".into(),
                         ..Default::default()
                     }]],
                 },
+                Block::List {
+                    ordered: true,
+                    letters: true,
+                    items: vec![
+                        vec![Run {
+                            text: "Mitochondrion".into(),
+                            ..Default::default()
+                        }],
+                        vec![Run {
+                            text: "Ribosome \"quoted\" #not-code".into(),
+                            ..Default::default()
+                        }],
+                    ],
+                },
+                Block::Lines { count: 3 },
+                Block::PageBreak,
                 Block::Heading {
                     level: 1,
                     text: "Timeline".into(),

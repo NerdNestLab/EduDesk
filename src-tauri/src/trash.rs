@@ -27,6 +27,9 @@ pub enum Kind {
     Holiday,
     Resource,
     Note,
+    Question,
+    Assessment,
+    Rubric,
 }
 
 impl Kind {
@@ -41,12 +44,24 @@ impl Kind {
             "holiday" => Kind::Holiday,
             "resource" => Kind::Resource,
             "note" => Kind::Note,
+            "question" => Kind::Question,
+            "assessment" => Kind::Assessment,
+            "rubric" => Kind::Rubric,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
                 )));
             }
         })
+    }
+    /// The table of a kind that is one row in its own table (Milestone 8 items).
+    fn table(self) -> Option<&'static str> {
+        match self {
+            Kind::Question => Some("questions"),
+            Kind::Assessment => Some("assessments"),
+            Kind::Rubric => Some("rubrics"),
+            _ => None,
+        }
     }
     fn node_kind(self) -> Option<&'static str> {
         match self {
@@ -107,6 +122,13 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
         )?,
         Kind::Note => tx.execute(
             "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+            &format!(
+                "UPDATE {} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+                kind.table().expect("own table")
+            ),
             params![id, ts],
         )?,
         Kind::Event => tx.execute(
@@ -225,6 +247,26 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         .query_map([], row_to_item)?
         .collect::<Result<Vec<_>, _>>()?,
     );
+    // Questions, assessments and rubrics of live courses, or shared ones.
+    for (kind, title, table) in [
+        (
+            "question",
+            "CASE WHEN length(x.stem) > 80 THEN substr(x.stem, 1, 79) || '…' ELSE x.stem END",
+            "questions",
+        ),
+        ("assessment", "x.title", "assessments"),
+        ("rubric", "x.title", "rubrics"),
+    ] {
+        items.extend(
+            conn.prepare(&format!(
+                "SELECT '{kind}', x.id, {title}, trim(c.code || ' ' || c.name), c.color, 0, x.deleted_at
+                 FROM {table} x LEFT JOIN courses c ON c.id = x.course_id
+                 WHERE x.deleted_at IS NOT NULL AND (x.course_id IS NULL OR c.deleted_at IS NULL)"
+            ))?
+            .query_map([], row_to_item)?
+            .collect::<Result<Vec<_>, _>>()?,
+        );
+    }
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -265,6 +307,13 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
         )?,
         Kind::Note => tx.execute(
             "UPDATE notes SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+            &format!(
+                "UPDATE {} SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+                kind.table().expect("own table")
+            ),
             [id],
         )?,
         Kind::Event => {
@@ -351,6 +400,13 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM notes WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
+        Kind::Question | Kind::Assessment | Kind::Rubric => tx.execute(
+            &format!(
+                "DELETE FROM {} WHERE id = ?1 AND deleted_at IS NOT NULL",
+                kind.table().expect("own table")
+            ),
+            [id],
+        )?,
         Kind::Event => tx.execute(
             "DELETE FROM calendar_events WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
@@ -385,6 +441,12 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
     n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM resources WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM notes WHERE deleted_at < ?1", [cutoff])?;
+    for table in ["assessments", "questions", "rubrics"] {
+        n += tx.execute(
+            &format!("DELETE FROM {table} WHERE deleted_at < ?1"),
+            [cutoff],
+        )?;
+    }
     if n > 0 {
         tidy_after_delete(&tx)?;
     }
@@ -401,7 +463,10 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM calendar_events WHERE deleted_at < ?1)
               + (SELECT count(*) FROM holidays WHERE deleted_at < ?1)
               + (SELECT count(*) FROM resources WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM notes WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM notes WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM questions WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM assessments WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM rubrics WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)

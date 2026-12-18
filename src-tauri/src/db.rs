@@ -39,7 +39,17 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_students",
         include_str!("../migrations/0009_students.sql"),
     ),
+    (
+        "0010_assessments",
+        include_str!("../migrations/0010_assessments.sql"),
+    ),
 ];
+
+/// The first `n` migrations, for tests that start from an older schema.
+#[cfg(test)]
+pub fn migrations_up_to(n: usize) -> Vec<&'static str> {
+    MIGRATIONS[..n].iter().map(|(_, sql)| *sql).collect()
+}
 
 /// Schema version this build understands.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
