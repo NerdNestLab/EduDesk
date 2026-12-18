@@ -190,7 +190,21 @@ Done (details in `CHANGELOG.md`, decisions in `docs/adr/0007-students-privacy.md
 
 Exit criteria (docs/08): erasure cascade test passes ✔ (`erasing_a_student_removes_every_record_about_them_and_nothing_else`, plus the backup and file-content tests); PII excluded from exports by default ✔ (lesson, calendar and CSV exports hide student names, numbers and e-mails; class-list exports carry only ticked fields). Not checked by hand: the retention reminder (covered by a unit test; it needs a student who left a year ago), the idle-time lock (would need a wait of at least 5 minutes), AI preview with student names (no provider configured on the test copy; covered by the redactor test).
 
-Not in this milestone: encryption of the database file (risk #8: SQLCipher still to decide; the lock is an access control, and full-disk encryption is recommended); grades and the gradebook (M8, Assessments); seating plans and observations.
+Not in this milestone: encryption of the database file (risk #8: SQLCipher still to decide; the lock is an access control, and full-disk encryption is recommended); grades and the gradebook (M9, Gradebook; M8 is the question bank and exams); seating plans and observations.
+
+### 9.3.9 Milestone 8 Assessments status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0008-assessments.md`):
+- **Migration 0010** (`0010_assessments.sql`): questions, rubrics, assessments with ordered items, and frozen versions. Tested on a copy of the real workspace: upgraded in one start, `pre_migration` backup taken.
+- **Rust** `src-tauri/src/assessments/`: storage and validation for seven question kinds (multiple choice, multiple answer, true/false, short answer, numeric, matching, essay) with kind-specific bodies; rubrics (levels × criteria × descriptors, stable ids); assessments of questions, random pools and sections; versions A…Z as frozen papers made from a seed (SplitMix64, pinned by a test) and a source hash, so a version is marked *out of date* when its assessment or questions change; shuffles never cross sections; pinned options and "None/All of the above" stay put; matching answers always mixed. Trash kinds `question`, `rubric`, `assessment`. AI drafts of questions and rubrics through the M6 pipeline (`questions.generate`, `rubric.generate`), proposals only. Export gains lettered lists, answer lines and page breaks. 9 new commands; ids are assigned on first save.
+- **Frontend**: `src/core/assessments/` (typed commands, store with Undo, model helpers, GIFT import parser, paper/key printing), `src/modules/assessments/` (question bank with filters and editor, rubric editor, assessment editor with pools and sections, version preview, print/export dialog, AI draft dialogs). The module is now *preview* and named *Assessments* in the sidebar; the course Grades tab links to it.
+- Tests: 130 Rust (plus 2 ignored), 17 new for assessments (validation per kind, pools, seeds, sections, staleness, Trash) and 3 for AI drafts; 108 vitest (10 new: GIFT import, totals, pools, drafts to questions and rubrics, printing). Clippy and `tsc` clean.
+- Checked in the desktop app on a copy of the real workspace: sample questions, rubric and quiz added; versions A and B made and previewed with and without answers (keys matched the shuffled options); a new multiple-choice question refused with empty options, then saved to the shared bank; editing a question marked both versions out of date, *Remake all* cleared it; papers and keys for A and B exported to a 4-page PDF; a new rubric saved; a question moved to Trash and restored with Undo, keeping its link to the quiz.
+- Found and fixed during the desktop check: new questions, rubrics and assessments were refused because they had no id yet (now assigned on first save, with a test); the quiz settings switches had no visible label.
+
+Exit criteria (docs/08 lists none for M8): the roadmap scope is met (question bank, randomised exams, rubrics). Not checked by hand: GIFT import and the AI draft dialogs (no provider configured on the test copy; both covered by tests), Word export of papers (covered by the export test).
+
+Not in this milestone: scores, grade sheets and the gradebook (M9; risk #10 on the grade grid stays open for it); questions in the global search index; encryption of the database file (risk #8).
 
 ## 9.4 Risks and open decisions
 

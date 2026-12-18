@@ -76,9 +76,11 @@ export type Op =
   | { op: "deleteTodo"; id: string };
 
 export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday" | "resource" | "note";
+/** Items read on demand by their own module (Assessments), not part of the workspace snapshot. */
+export type ModuleTrashKind = "question" | "assessment" | "rubric";
 
 export interface TrashItem {
-  kind: TrashKind;
+  kind: TrashKind | ModuleTrashKind;
   id: string;
   title: string;
   /** The course it belongs to (units, chapters, lessons, deadlines). */
@@ -177,10 +179,10 @@ export const api = {
     invoke<{ courses: number; lessons: number; skipped: number }>("workspace_import", { data, sample }),
   markInitialized: () => invoke<void>("workspace_mark_initialized"),
   removeSample: () => invoke<number>("sample_remove"),
-  trash: (kind: TrashKind, id: string) => invoke<void>("trash_move", { kind, id }),
+  trash: (kind: TrashKind | ModuleTrashKind, id: string) => invoke<void>("trash_move", { kind, id }),
   trashList: () => invoke<TrashItem[]>("trash_list"),
-  trashRestore: (kind: TrashKind, id: string) => invoke<void>("trash_restore", { kind, id }),
-  trashDelete: (kind: TrashKind, id: string) => invoke<void>("trash_delete", { kind, id }),
+  trashRestore: (kind: TrashItem["kind"], id: string) => invoke<void>("trash_restore", { kind, id }),
+  trashDelete: (kind: TrashItem["kind"], id: string) => invoke<void>("trash_delete", { kind, id }),
   trashEmpty: () => invoke<number>("trash_empty"),
   search: (query: string, limit?: number) => invoke<SearchHit[]>("search_content", { query, limit: limit ?? null }),
   saveDrafts: (drafts: Draft[]) => invoke<void>("drafts_save", { drafts }),

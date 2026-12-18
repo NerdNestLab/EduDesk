@@ -8,6 +8,7 @@ pub mod analysis;
 mod analysis_tests;
 pub mod commands;
 pub mod context;
+pub mod drafts;
 pub mod keys;
 pub mod policy;
 pub mod providers;
@@ -290,14 +291,18 @@ pub const TASKS: &[(&str, &[DataClass])] = &[
         "questions.generate",
         &[
             DataClass::UserPrompt,
+            DataClass::CourseMeta,
             DataClass::LessonContent,
             DataClass::Outcomes,
+            DataClass::ResourceText,
+            DataClass::Citations,
         ],
     ),
     (
         "rubric.generate",
         &[
             DataClass::UserPrompt,
+            DataClass::CourseMeta,
             DataClass::Outcomes,
             DataClass::AssessmentMeta,
         ],

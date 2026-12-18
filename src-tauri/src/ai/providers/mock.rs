@@ -145,7 +145,7 @@ pub async fn stream(req: &ChatRequest, sink: Sink<'_>) -> Result<Completion, AiE
 }
 
 fn analysis_kind(system: &str) -> Option<&'static str> {
-    ["paper", "textbook", "review"]
+    ["paper", "textbook", "review", "questions", "rubric"]
         .into_iter()
         .find(|k| system.contains(&format!("Output format: EduDesk analysis ({k})")))
 }
@@ -265,6 +265,45 @@ fn analysis_reply(kind: &str, request: &str) -> String {
                 .collect();
             json!({"units": units})
         }
+        // Four good questions, one with two "correct" options for a single answer and, from
+        // library pages, one with an invented quotation: the checks must catch both.
+        "questions" => {
+            let topic = request
+                .lines()
+                .find_map(|l| l.strip_prefix("Lesson: "))
+                .map(str::trim)
+                .unwrap_or("this topic")
+                .to_string();
+            let quote = |i: usize| {
+                pages
+                    .get(i.min(pages.len().saturating_sub(1)))
+                    .and_then(|(p, t)| sentence(t, 12).map(|s| (s, p.to_string())))
+                    .unwrap_or_default()
+            };
+            let (q0, p0) = quote(0);
+            let (q1, p1) = quote(1);
+            let mut qs = vec![
+                json!({"kind": "single", "stem": format!("Test provider: which statement about {topic} is correct?"), "options": [{"text": "The correct statement", "correct": true}, {"text": "A plausible mistake", "correct": false}, {"text": "Another mistake", "correct": false}, {"text": "A third mistake", "correct": false}], "explanation": "Test provider: no AI was used.", "difficulty": "easy", "bloom": "remember", "quote": q0, "page": p0}),
+                json!({"kind": "multiple_choice", "stem": "Test provider: a single-answer question with two answers marked correct (it should be flagged).", "options": [{"text": "First", "correct": true}, {"text": "Second", "correct": "true"}, {"text": "Third", "correct": false}], "difficulty": "medium", "bloom": "understand", "quote": q1.clone(), "page": p1.clone()}),
+                json!({"kind": "true/false", "stem": format!("Test provider: {topic} is covered in this lesson."), "answer": "true", "difficulty": "easy", "bloom": "remember", "quote": q1, "page": p1}),
+                json!({"kind": "short_answer", "stem": "Test provider: name the key term of the lesson.", "answers": ["key term", "the key term"], "difficulty": "medium", "bloom": "remember", "quote": q0.clone(), "page": p0.clone()}),
+                json!({"kind": "essay", "stem": format!("Test provider: explain {topic} in your own words."), "guidance": "Defines the idea, gives an example, links it to the lesson's objectives.", "difficulty": "hard", "bloom": "evaluate", "quote": q0, "page": p0}),
+            ];
+            if !pages.is_empty() {
+                qs.push(json!({"kind": "numeric", "stem": "Test provider: a question backed by an invented quotation (it should be flagged).", "value": "42", "tolerance": 0, "difficulty": "hard", "bloom": "apply", "quote": "every participant improved by exactly forty-seven percent after a single session", "page": pages[0].0.to_string()}));
+            }
+            json!({"questions": qs})
+        }
+        "rubric" => json!({
+            "title": "Test rubric",
+            "description": "Test provider: no AI was used.",
+            "levels": [{"label": "Beginning", "points": 1}, {"label": "Excellent", "points": "4"}, {"label": "Developing", "points": 2}, {"label": "Proficient", "points": 3}],
+            "criteria": [
+                {"title": "Content", "description": "Accuracy and depth", "outcome": "", "descriptors": ["Mostly inaccurate", "Accurate and thorough", "Partly accurate", "Accurate"]},
+                {"title": "Organisation", "description": "", "outcome": "", "descriptors": ["Hard to follow", "Logical throughout", "Some order", "Mostly logical"]},
+                {"title": "Evidence", "description": "Test provider: one cell is missing (it should be flagged).", "outcome": "", "descriptors": ["None", "Strong, relevant evidence", "Some evidence"]}
+            ]
+        }),
         _ => {
             let objectives: Vec<serde_json::Value> = request
                 .lines()

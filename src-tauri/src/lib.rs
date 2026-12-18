@@ -1,5 +1,6 @@
 mod ai;
 mod archive;
+mod assessments;
 mod backup;
 mod citation;
 mod commands;
@@ -311,6 +312,15 @@ pub fn run() {
             students::commands::participation_add,
             students::commands::participation_delete,
             students::commands::spreadsheet_open,
+            assessments::commands::assessments_bank,
+            assessments::commands::question_save,
+            assessments::commands::questions_import,
+            assessments::commands::rubric_save,
+            assessments::commands::assessment_save,
+            assessments::commands::assessment_versions_make,
+            assessments::commands::assessment_version,
+            assessments::commands::assessment_version_delete,
+            assessments::commands::assessments_add_samples,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

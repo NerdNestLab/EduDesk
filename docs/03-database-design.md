@@ -450,6 +450,25 @@ Decisions in `docs/adr/0007-students-privacy.md`. All tables are STRICT; every f
 
 The privacy lock is a JSON value in `app_meta` key `privacy_lock`: Argon2id hashes of the passphrase and of the recovery code, and the idle minutes. The retention period is the setting `students.retentionYears`.
 
+## 3.3g Assessments schema: `migrations/0010_assessments.sql` (Milestone 8)
+
+Decisions in `docs/adr/0008-assessments.md`. Nothing here refers to a student (scores come in Milestone 9). `course_id` NULL on questions and rubrics means the shared bank. Questions, rubrics and assessments have `deleted_at` (Trash) and cascade from their course.
+
+| Table | Key columns |
+|---|---|
+| `questions` | `course_id`, `kind` (single / multiple / true_false / short / numeric / matching / essay), `stem`, `body_json` (options with `correct` and `fixed`, accepted answers, value ± tolerance and unit, pairs, answer lines, guidance; shape checked in Rust), `explanation`, `points`, `difficulty`, `bloom`, `lesson_id`, `rubric_id`, `source`, `origin` (manual / ai / ai_edited / imported) |
+| `question_tags` | PK (`question_id`, `tag` NOCASE) |
+| `question_outcomes` | PK (`question_id`, `outcome_id`) |
+| `rubrics` | `course_id`, `title`, `description`, `origin` |
+| `rubric_levels` | `rubric_id`, `position`, `label`, `points` |
+| `rubric_criteria` | `rubric_id`, `position`, `title`, `description`, `weight`, `outcome_id` |
+| `rubric_descriptors` | PK (`criterion_id`, `level_id`), `text` |
+| `assessments` | `course_id` (required), `title`, `kind` (quiz / test / exam / assignment / project / other), `instructions`, `due_on`, `duration_minutes`, `shuffle_questions`, `shuffle_options`, `rubric_id` |
+| `assessment_items` | `assessment_id`, `position`, `kind` (question / pool / section), `question_id` (question items only; cascades), `title`, `body`, `pool_json` (count, tags, kinds, difficulties, include shared), `points` (override) |
+| `assessment_versions` | `assessment_id`, `label` (A…Z, unique per assessment), `seed`, `paper_json` (the frozen paper with its key), `source_hash`, `created_at` |
+
+`ai_analyses.kind` is widened to `questions` and `rubric` (the table is rebuilt; rows are kept).
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

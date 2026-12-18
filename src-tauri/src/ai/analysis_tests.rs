@@ -105,12 +105,118 @@ fn spec(kind: &str) -> AnalysisSpec {
             "textbook" => Some("book".into()),
             _ => None,
         },
-        lesson_id: (kind == "review").then(|| "l1".into()),
+        lesson_id: (kind == "review" || kind == "questions").then(|| "l1".into()),
         course_id: Some("c1".into()),
         from_page: None,
         to_page: None,
         mode: (kind == "paper").then(|| "lesson".into()),
+        assessment_id: None,
     }
+}
+
+// ── Milestone 8: question and rubric drafts ──
+
+#[test]
+fn drafted_questions_from_a_lesson_are_checked_like_saved_ones() {
+    let mut conn = test_db();
+    seed(&mut conn);
+    // What would be sent: the private name in the lesson never leaves the computer.
+    let payload = run::preview(&conn, &req("questions")).unwrap().unwrap();
+    let text = serde_json::to_string(&payload.request).unwrap();
+    assert!(!text.contains("Tom Chen"));
+    assert!(text.contains("Output format: EduDesk analysis (questions)"));
+    assert!(text.contains("Osmosis"));
+    let (events, conn) = run(conn, req("questions"));
+    let a = store_get(&conn, &analysis_id(&events));
+    assert_eq!(a.kind, "questions");
+    assert_eq!(a.title, "Osmosis");
+    let r: super::drafts::QuestionsResult = serde_json::from_value(a.content).unwrap();
+    assert_eq!(r.questions.len(), 5);
+    // Kinds written loosely by the model are understood.
+    let kinds: Vec<&str> = r.questions.iter().map(|q| q.kind.as_str()).collect();
+    assert_eq!(kinds, ["single", "single", "true_false", "short", "essay"]);
+    // "true" as a string counts, so the second question has two correct options and is flagged.
+    assert!(r.questions[1].problems[0].contains("Only one option"));
+    assert!(
+        r.questions
+            .iter()
+            .enumerate()
+            .all(|(i, q)| i == 1 || q.problems.is_empty())
+    );
+    assert_eq!(r.questions[2].answer, Some(true));
+    assert_eq!(a.unverified, 1);
+    // From a lesson there is no quotation to check.
+    assert!(r.questions.iter().all(|q| q.check.is_none()));
+}
+
+#[test]
+fn drafted_questions_from_library_pages_have_their_quotations_checked() {
+    let mut conn = test_db();
+    seed(&mut conn);
+    let mut r = req("questions");
+    let s = r.analysis.as_mut().unwrap();
+    s.lesson_id = None;
+    s.resource_id = Some("paper".into());
+    let (events, conn) = run(conn, r);
+    let a = store_get(&conn, &analysis_id(&events));
+    assert_eq!(a.title, "Frye and Edidin 1970, pp. 721–724");
+    let r: super::drafts::QuestionsResult = serde_json::from_value(a.content).unwrap();
+    assert_eq!(r.questions.len(), 6);
+    let invented = r.questions.last().unwrap();
+    assert_eq!(invented.kind, "numeric");
+    assert_eq!(invented.value, Some(42.0));
+    assert!(!invented.check.as_ref().unwrap().verified());
+    assert!(r.questions[0].check.as_ref().unwrap().verified());
+    // The two-correct question and the invented quotation.
+    assert_eq!(a.unverified, 2);
+}
+
+#[test]
+fn drafted_rubric_levels_run_from_best_and_missing_cells_are_flagged() {
+    let mut conn = test_db();
+    seed(&mut conn);
+    conn.execute_batch(
+        "INSERT INTO assessments (id, course_id, title, kind, instructions) VALUES ('a1', 'c1', 'Lab report', 'assignment', 'Write up the osmosis lab.');",
+    )
+    .unwrap();
+    let mut r = req("rubric");
+    r.analysis.as_mut().unwrap().assessment_id = Some("a1".into());
+    let payload = run::preview(&conn, &r).unwrap().unwrap();
+    let sent = serde_json::to_string(&payload.request).unwrap();
+    assert!(sent.contains("Write up the osmosis lab."));
+    assert!(
+        payload
+            .included
+            .iter()
+            .any(|i| i.label == "Assessment: Lab report")
+    );
+    let (events, conn) = run(conn, r);
+    let a = store_get(&conn, &analysis_id(&events));
+    assert_eq!(a.kind, "rubric");
+    let r: super::drafts::RubricResult = serde_json::from_value(a.content).unwrap();
+    let labels: Vec<&str> = r.levels.iter().map(|l| l.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        ["Excellent", "Proficient", "Developing", "Beginning"]
+    );
+    assert_eq!(r.levels[0].points, 4.0);
+    // Descriptors moved with their levels.
+    assert_eq!(
+        r.criteria[0].descriptors,
+        [
+            "Accurate and thorough",
+            "Accurate",
+            "Partly accurate",
+            "Mostly inaccurate"
+        ]
+    );
+    assert_eq!(r.criteria[2].descriptors[1], "");
+    assert_eq!(r.problems.len(), 1);
+    assert_eq!(a.unverified, 1);
+}
+
+fn store_get(conn: &Connection, id: &str) -> analysis::Analysis {
+    analysis::get(conn, id).unwrap()
 }
 
 fn req(kind: &str) -> AiRequest {

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use super::drafts;
 use super::redact::rehydrate;
 use super::sources::{self, Check};
 use super::{AiError, DataClass, Fragment, new_id};
@@ -40,6 +41,9 @@ pub struct AnalysisSpec {
     /// Paper: `lesson`, `journal_club` or `case_study`.
     #[serde(default)]
     pub mode: Option<String>,
+    /// Rubric: the assessment it is for.
+    #[serde(default)]
+    pub assessment_id: Option<String>,
 }
 
 pub fn task_for(kind: &str) -> Option<&'static str> {
@@ -47,6 +51,8 @@ pub fn task_for(kind: &str) -> Option<&'static str> {
         "paper" => Some("research.summarize"),
         "textbook" => Some("textbook.extract"),
         "review" => Some("lesson.review"),
+        "questions" => Some("questions.generate"),
+        "rubric" => Some("rubric.generate"),
         _ => None,
     }
 }
@@ -198,6 +204,21 @@ pub fn fragments(
             Err(AiError::BadRequest("Choose a lesson to review.".into()))
         });
     }
+    if spec.kind == "rubric" {
+        return Ok(Ok(drafts::assessment_fragment(conn, spec)?
+            .into_iter()
+            .collect()));
+    }
+    // Questions from a lesson: the lesson context is added by the request itself.
+    if spec.kind == "questions" && spec.resource_id.is_none() {
+        return Ok(if spec.lesson_id.is_some() {
+            Ok(Vec::new())
+        } else {
+            Err(AiError::BadRequest(
+                "Choose a lesson or a library item to write questions from.".into(),
+            ))
+        });
+    }
     let (used, sha) = match source_used(conn, spec)? {
         Ok(x) => x,
         Err(e) => return Ok(Err(e)),
@@ -296,6 +317,7 @@ pub fn instructions(spec: &AnalysisSpec) -> String {
              {{\"summary\": \"two sentences\",\n \"strengths\": [\"...\"],\n \"checks\": [{{\"area\": \"objectives|alignment|timing|engagement|assessment|differentiation\", \"rating\": \"good|improve|missing\", \"comment\": \"what you see\", \"suggestion\": \"one concrete change, or empty\"}}],\n \"objectives\": [{{\"text\": \"the objective exactly as the lesson has it\", \"measurable\": true, \"bloom\": \"remember|understand|apply|analyze|evaluate|create\", \"rewrite\": \"a better wording, or empty when it is fine\"}}]}}\n\
              Give one check per area and one entry per objective of the lesson."
         ),
+        "questions" | "rubric" => drafts::instructions(spec, JSON_RULES),
         _ => String::new(),
     }
 }
@@ -611,11 +633,56 @@ pub fn finish(
                 .unwrap_or_default();
             (serde_json::to_value(r)?, title, None)
         }
+        "questions" => {
+            let parsed = match serde_json::from_value::<drafts::QuestionsResult>(value) {
+                Ok(r) => r,
+                Err(_) => return Ok(Err(bad())),
+            };
+            let (r, title, used) = if spec.resource_id.is_some() {
+                let (used, sha) = match source_used(conn, spec)? {
+                    Ok(x) => x,
+                    Err(e) => return Ok(Err(e)),
+                };
+                let pages = sources::pages(conn, &sha, used.from, used.to)?;
+                let r = drafts::check_questions(parsed, Some((&pages, &used)));
+                let title = format!("{}, {}", used.title, used.label);
+                (r, title, Some(used))
+            } else {
+                let title: String = conn
+                    .query_row(
+                        "SELECT title FROM curriculum_nodes WHERE id = ?1",
+                        [spec.lesson_id.as_deref().unwrap_or("")],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or_default();
+                (drafts::check_questions(parsed, None), title, None)
+            };
+            if r.questions.is_empty() {
+                return Ok(Err(bad()));
+            }
+            (serde_json::to_value(r)?, title, used)
+        }
+        "rubric" => {
+            let r = match serde_json::from_value::<drafts::RubricResult>(value) {
+                Ok(r) => drafts::check_rubric(r),
+                Err(_) => return Ok(Err(bad())),
+            };
+            if r.criteria.is_empty() || r.levels.is_empty() {
+                return Ok(Err(bad()));
+            }
+            let title = if r.title.is_empty() {
+                "Rubric".to_string()
+            } else {
+                r.title.clone()
+            };
+            (serde_json::to_value(r)?, title, None)
+        }
         _ => {
             return Ok(Err(AiError::BadRequest("Unknown kind of analysis.".into())));
         }
     };
-    let options = serde_json::json!({ "mode": spec.mode, "source": used });
+    let options = serde_json::json!({ "mode": spec.mode, "source": used, "assessmentId": spec.assessment_id });
     let id = new_id("ana");
     let ts = now();
     conn.execute(
@@ -678,6 +745,12 @@ fn unverified(kind: &str, content: &serde_json::Value) -> u32 {
                     })
                     .sum::<usize>() as u32
             })
+            .unwrap_or(0),
+        "questions" => serde_json::from_value::<drafts::QuestionsResult>(content.clone())
+            .map(|r| drafts::questions_unverified(&r))
+            .unwrap_or(0),
+        "rubric" => serde_json::from_value::<drafts::RubricResult>(content.clone())
+            .map(|r| r.problems.len() as u32)
             .unwrap_or(0),
         _ => 0,
     }

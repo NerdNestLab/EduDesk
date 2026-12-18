@@ -2,8 +2,9 @@ import clsx from "clsx";
 import { BarChart3, ClipboardCheck, Info, Sheet } from "lucide-react";
 import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, EmptyState } from "@/components/ui";
+import { Button, Card, EmptyState } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
+import { useUI } from "@/core/state/ui";
 import type { Course, GradeCategory, GradeRow } from "@/core/data/types";
 
 const LETTERS = [
@@ -35,6 +36,8 @@ export function GradesTab({ course }: { course: Course }) {
   const cats = useWorkspace((s) => s.gradeCategories).filter((c) => c.courseId === course.id);
   const rows = useWorkspace((s) => s.gradeRows).filter((r) => r.courseId === course.id);
   const updateGrade = useWorkspace((s) => s.updateGrade);
+  const navigate = useUI((s) => s.navigate);
+  const assessmentsOn = useUI((s) => s.enabledModules.includes("assessments"));
 
   const totals = useMemo(() => rows.map((r) => ({ row: r, total: weightedTotal(r, cats) })), [rows, cats]);
   const values = totals.map((t) => t.total).filter((v): v is number => v != null).sort((a, b) => a - b);
@@ -46,10 +49,14 @@ export function GradesTab({ course }: { course: Course }) {
     return { name: c.name, avg: vs.length ? Math.round((vs.reduce((a, b) => a + b, 0) / vs.length) * 10) / 10 : 0 };
   });
 
+  const toAssessments = assessmentsOn && (
+    <Button icon={ClipboardCheck} onClick={() => navigate("assessments", { courseId: course.id })}>Open this course's assessments</Button>
+  );
+
   if (!cats.length) {
     return (
-      <EmptyState icon={ClipboardCheck} title="No grade sheet for this course yet">
-        Weighted categories, rubrics and the grade sheet become available with the Assessments & Grading module (phase 4).
+      <EmptyState icon={ClipboardCheck} title="No grade sheet for this course yet" action={toAssessments}>
+        The question bank, exams and rubrics are in Assessments. Weighted categories and the grade sheet come in the next milestone.
       </EmptyState>
     );
   }
@@ -65,7 +72,8 @@ export function GradesTab({ course }: { course: Course }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 rounded-lg border border-info/25 bg-info/8 px-3 py-2 text-xs text-info">
-        <Info size={14} /> Preview with pseudonymous sample students. Rosters, imports and grade export arrive with Students and Assessments (phase 4). Cells are editable, but grade edits are not saved yet.
+        <Info size={14} className="shrink-0" /> Preview with pseudonymous sample students: the grade sheet comes in the next milestone. Cells are editable, but grade edits are not saved yet.
+        {toAssessments && <span className="ml-auto">{toAssessments}</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {stats.map((s) => (

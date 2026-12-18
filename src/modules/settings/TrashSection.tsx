@@ -1,13 +1,16 @@
-import { BookMarked, CalendarClock, CalendarDays, FileText, GraduationCap, Library, ListTree, LoaderCircle, Palmtree, RotateCcw, StickyNote, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, FileText, GraduationCap, Library, ListTree, LoaderCircle, Palmtree, RotateCcw, StickyNote, Table2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Button, Card, EmptyState } from "@/components/ui";
-import { api, errorMessage, isDesktop, type TrashItem, type TrashKind } from "@/core/data/backend";
+import { api, errorMessage, isDesktop, type TrashItem } from "@/core/data/backend";
 import { reloadWorkspace } from "@/core/data/boot";
 import { track } from "@/core/data/persist";
 import { showToast } from "@/shell/Toasts";
 
-const KIND: Record<TrashKind, { label: string; icon: typeof Trash2 }> = {
+const KIND: Record<TrashItem["kind"], { label: string; icon: typeof Trash2 }> = {
+  question: { label: "Question", icon: CircleHelp },
+  assessment: { label: "Assessment", icon: ClipboardCheck },
+  rubric: { label: "Rubric", icon: Table2 },
   course: { label: "Course", icon: GraduationCap },
   unit: { label: "Unit", icon: ListTree },
   chapter: { label: "Chapter", icon: BookMarked },
