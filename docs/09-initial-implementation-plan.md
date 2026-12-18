@@ -101,7 +101,57 @@ Deliberate simplifications (revisit when they start to hurt):
 - **1.8 Onboarding.** First run shows a four-step setup (teaching level and optional name → module preset with dependencies added → school year with semesters / terms / quarters / none and editable dates → sample courses or empty workspace) instead of importing the sample automatically. The sample year and terms are labelled "(sample)". `workspace_import` no longer marks the workspace initialised; only the end of setup does, so a setup that fails part-way runs again. Profile (name, level) is editable in Settings → Appearance. `EDUDESK_DATA_DIR` can point the app at another data folder (portable use, testing).
 - **1.9 CI.** `.github/workflows/ci.yml`: frontend job (`tsc`, vitest, build) and a Windows/macOS/Ubuntu Rust job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`), plus unsigned installers for `main`. Locally: 19 Rust tests, 6 vitest tests, clippy clean. Not yet run on GitHub (the project is not in a repository yet); Playwright and WebdriverIO smoke tests are still to come.
 
-Not yet: Trash/delete operations, moving the data folder (`location.json`), desktop smoke tests in CI.
+Not yet: moving the data folder (`location.json`), desktop smoke tests in CI.
+
+### 9.3.2 Milestone 1.5 Hardening status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0001-trash-search-templates.md`):
+- **Migration 0003** (`0003_trash_search.sql`): `deadlines.deleted_at`, partial indexes for the Trash, FTS5 `search_index`. Upgrades from v1 and v2 are tested (`every_older_version_upgrades_cleanly`, `milestone_1_data_survives_the_upgrade`). The real M1 workspace was upgraded v2 → v3 with its `pre_migration` backup, keeping 6 courses and 17 lessons.
+- **Trash** (`src-tauri/src/trash.rs`, `src/core/data/trash.ts`, Settings → Trash): move, list, restore, delete permanently, empty, 30-day expiry at start-up. Backups are taken before every hard delete. Undo toast (`src/shell/Toasts.tsx`).
+- **Content search** (`src-tauri/src/search.rs`): the command palette queries the index, with highlighted snippets.
+- **Built-in lesson templates** (`src/core/data/lessonTemplates.ts`): seven structures, picker in the lesson timeline.
+- **About → Diagnostics**, with copyable diagnostics that contain no paths or names.
+- Tests: 30 Rust, 19 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: search, template + undo, trash and restore of a lesson and of a whole course, delete confirmation, diagnostics.
+
+Still open from the roadmap's M1.5 line: installers built and downloaded from CI (the bundle job runs on `main` and is not yet confirmed), Trash actions for deadlines in the UI (the backend supports them; the deadline editor comes with the Calendar in M2).
+
+### 9.3.3 Milestone 2 Calendar status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0002-calendar.md`):
+- **Migration 0004** (`0004_calendar.sql`): `calendar_events` (optional RRULE, `exdates`, `skip_holidays`, moved occurrences via `series_id` / `recurrence_date`, `ics_uid`) and `holidays`; weekly slots converted to weekly events for their term, `schedule_slots` dropped. Tested from v3 (`weekly_slots_become_weekly_events_for_their_term`) and on a copy of the real workspace (12 slots → 12 events, `pre_migration` backup taken).
+- **Calendar logic** in `src/core/calendar/`: dates, recurrence expansion with holidays and exceptions, series edits (this / following / all), agenda (events + scheduled lessons), ICS parse / write / import plan. 32 unit tests, including the ICS round trip and Google-style files.
+- **Calendar page** (`src/modules/calendar/`): day, week, month, semester, year views; event, deadline, terms and holidays dialogs; lessons panel with drag and drop; ICS import and export through native file dialogs (`file_open_text`, `file_save_text`).
+- **Dashboard** reads the calendar: lessons scheduled on the calendar show under *Today's classes* and *This week*.
+- Trash covers events (a series takes its moved occurrences) and holidays. Years and terms can be saved (`UpsertYear`, `UpsertTerm`).
+- Tests: 36 Rust, 51 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: upgrade, Dashboard, week view, real mouse drag of a lesson onto a class (saved with the class time), export of 31 items to .ics, re-import of the same file (0 added, 31 recognised), import of a Google-style file (time zone converted, cancelled date skipped, all-day event as holiday).
+
+Exit criteria (docs/08): lessons scheduled on the calendar show on the Dashboard ✔; ICS round trip works ✔.
+
+Not in this milestone: two-way Google / Outlook sync, automatic schedules (Auto-Planner, phase 5), deleting academic years and terms (courses point at them; needs a decision on what happens to their courses).
+
+### 9.3.4 Milestone 3 Resources & Files status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0003-resources-files-citations.md`):
+- **Migration 0005** (`0005_resources.sql`): `file_blobs` (content-addressed by SHA-256, extracted text and its status), `resources` (kind, course, file, URL, DOI, CSL-JSON citation, notes), `tags` / `resource_tags`, `collections` / `collection_items`, `lesson_resources` (with locator). Tested on a copy of the real workspace (v3 → v5, `pre_migration` backup taken).
+- **Rust**: `library.rs` (file store, folder walk, import with progress / cancel / duplicates, read-only open copies, unused-file clean-up), `extract.rs` (PDF, OOXML, OpenDocument, HTML, RTF, text), `citation.rs` (DOI content negotiation and page meta tags via `ureq`, `offline` error). Search and Trash cover resources. Commands: `library_info`, `resources_import`, `resources_import_cancel`, `resource_open`, `resource_text`, `citation_lookup`, `open_url`. Asset protocol scoped to `<data>/files` for previews.
+- **Frontend**: `src/core/library/cite.ts` (APA 7 / MLA 9 references, in-text citations, reference lists), `src/modules/library/` (Library page, detail panel with previews and citation editor, Add reference dialog), lesson *References & materials* card with *Cite*, course *Resources* tab.
+- Tests: 50 Rust (plus an ignored live lookup test, run against doi.org), 60 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: import of a folder of 502 files (500 added, 2 duplicates recognised, hidden files skipped) in about ten seconds with pages still switchable; text searchable right after; image, PDF and text previews; DOI lookup; an unreachable address falls back to manual entry. Lesson citing checked in the browser preview.
+
+Exit criteria (docs/08): importing 500 files does not block the UI ✔; DOI lookup works, and offline it degrades to manual entry ✔.
+
+Not in this milestone: OCR for scanned PDFs; citation styles other than APA and MLA; Zotero / BibTeX / RIS import and export (planned with Import/Export in M4); citations in exported documents (M4); a "replace file with new version" action.
+
+### 9.3.5 Milestone 4 Templates, Import/Export & Workspace status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0004-templates-export-archive-workspace.md`):
+- **Migration 0006** (`0006_workspace.sql`): `lesson_templates`, `notes`, `todos`, `entity_links` (+ unlink triggers). Tested on a copy of the real workspace (v3 → v6, `pre_migration` backup taken).
+- **Rust**: `export.rs` (document model → DOCX with docx-rs, PDF with embedded Typst; teacher text only as string literals; background font scan), `workspace.rs` (templates, notes, to-dos, links), `archive.rs` (`.edudesk-backup` create / inspect / unpack with manifest checksums and strict entry names). Notes in search and Trash. Commands: `export_document`, `export_open`, `archive_create`, `archive_inspect`, `archive_restore`.
+- **Frontend**: lesson export dialog (`src/core/export/document.ts`), template picker and editor (`TemplateDialogs.tsx`, `applyTemplate`), Workspace page with notes, to-dos and link picker (`src/modules/workspace/`), *Notes & to-dos* card on lessons and courses, CSV (`src/core/export/csv.ts`) with Settings → Import & export, archive card in Storage & backups. `inputCls()` fixes sized inputs app-wide.
+- Tests: 59 Rust (plus 2 ignored: live DOI lookup, export samples), 71 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: migration to v6; a note linked to a lesson and a to-do saved, linked and searchable; a lesson exported to Word and opened in Microsoft Word; lessons exported to CSV (17 rows, matching the database); an archive saved, a note moved to the Trash, the archive checked and restored (note back with its link, `pre_restore` backup taken). Template editor and applying a template with starter text checked in the browser preview.
+
+Exit criteria (docs/08): exports open in Word ✔ (LibreOffice is not installed on the test machine, so opening there is still to be checked; the files are plain WordprocessingML written by docx-rs); archive restore works ✔.
+
+Not in this milestone: XLSX import; Zotero / BibTeX / RIS; checklists and reminders in the workspace; scheduled archives or a second backup location; progress display for very large archives; deleting academic years and terms.
 
 ## 9.4 Risks and open decisions
 
@@ -115,9 +165,9 @@ Not yet: Trash/delete operations, moving the data folder (`location.json`), desk
 | 6 | Rich-text storage format | ProseMirror JSON plus a `content_text` shadow (recommended). Markdown export comes via a TipTap serializer in M4. |
 | 7 | Custom title bar (toolbar merged into the title bar) | Defer to after M1; native decorations first, because of macOS traffic lights and Linux window managers. |
 | 8 | Encryption at rest for student data | Decide in P4: optional SQLCipher (`bundled-sqlcipher`, migrated via `sqlcipher_export`) plus an app passphrase. |
-| 9 | PDF engine | Typst (embedded) for exports; pdfium versus `lopdf` for text extraction (pdfium is more accurate but needs a bundled binary). Decide in P2. |
+| 9 | PDF engine | Typst (embedded) for exports. Text extraction: **decided in M3**, `pdf-extract` (pure Rust, no bundled binary); pdfium stays an option for difficult PDFs (ADR 0003 §3). |
 | 10 | Grade grid component | TanStack Table + virtual (recommended, accessible) versus Glide Data Grid (canvas, faster, weaker a11y). Decide in P4. |
-| 11 | Citation rendering | Store CSL-JSON; render with `citation-js` (webview) or `hayagriva` (Rust/Typst). Decide in M3. |
+| 11 | Citation rendering | **Decided in M3**: store CSL-JSON, format APA 7 / MLA 9 with EduDesk's own tested formatter; `hayagriva` or citeproc if more styles are needed (ADR 0003 §4). |
 | 12 | Code signing (Windows SmartScreen, macOS notarization) | Needed before public release; budget for certificates in P6, unsigned builds until then. |
 | 13 | Scope creep from 23 modules | Strict phase gates; planned modules exist only as catalog entries and status cards until their milestone. |
 

@@ -163,24 +163,128 @@ pub struct Lesson {
     pub components: Vec<LessonComponent>,
     #[serde(default)]
     pub sections: LessonSections,
+    /// Resources the lesson uses or cites, in order.
+    #[serde(default)]
+    pub resources: Vec<LessonResource>,
     #[serde(default)]
     pub updated_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScheduleEvent {
+pub struct LessonResource {
+    pub resource_id: String,
+    /// Where in the resource: "p. 12", "ch. 3", "00:14:20". Empty for the whole work.
+    #[serde(default)]
+    pub locator: String,
+}
+
+/// A stored file, kept once per content (sha256) under `<data>/files/`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobInfo {
+    pub sha256: String,
+    #[serde(default)]
+    pub size_bytes: i64,
+    #[serde(default)]
+    pub ext: String,
+    #[serde(default)]
+    pub mime: String,
+    /// `pending`, `done`, `none` (no text in this kind of file) or `failed`.
+    #[serde(default)]
+    pub text_status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resource {
+    pub id: String,
+    pub title: String,
+    /// document, slides, spreadsheet, image, audio, video, article, book, chapter, webpage, link, other
+    pub kind: String,
+    #[serde(default)]
+    pub course_id: Option<String>,
+    /// The stored file, if any. Only `sha256` is read when saving; files are added by importing.
+    #[serde(default)]
+    pub blob: Option<BlobInfo>,
+    #[serde(default)]
+    pub original_name: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub doi: Option<String>,
+    /// Citation metadata as a CSL-JSON object.
+    #[serde(default)]
+    pub citation: Option<serde_json::Value>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub collection_ids: Vec<String>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEvent {
     pub id: String,
     pub course_id: Option<String>,
     pub title: String,
     pub kind: String,
-    pub day: i64,
-    pub start: String,
-    pub end: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub room: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lesson_id: Option<String>,
+    /// `YYYY-MM-DD` of the first occurrence.
+    pub start_date: String,
+    pub end_date: String,
+    /// `HH:MM` local time; `None` for all-day events.
+    pub start_time: Option<String>,
+    pub end_time: Option<String>,
+    /// RFC 5545 RRULE value (subset the UI understands); `None` = happens once.
+    pub rrule: Option<String>,
+    #[serde(default)]
+    pub exdates: Vec<String>,
+    #[serde(default = "yes")]
+    pub skip_holidays: bool,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub series_id: Option<String>,
+    #[serde(default)]
+    pub recurrence_date: Option<String>,
+    #[serde(default)]
+    pub ics_uid: Option<String>,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Holiday {
+    pub id: String,
+    pub title: String,
+    pub start_date: String,
+    pub end_date: String,
+    /// `holiday`, `break` or `no-classes`.
+    pub kind: String,
+    #[serde(default)]
+    pub ics_uid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -192,6 +296,80 @@ pub struct Deadline {
     pub kind: String,
     pub due: String,
     pub done: bool,
+}
+
+/// One part of a teacher-made lesson template: its share of the class time (shares add to 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplatePart {
+    pub kind: String,
+    pub title: String,
+    pub share: f64,
+}
+
+/// A lesson structure the teacher made: timeline parts plus optional starter text for the
+/// lesson sections and starter objectives (used only where the lesson has nothing yet).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonTemplate {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub parts: Vec<TemplatePart>,
+    #[serde(default)]
+    pub sections: BTreeMap<String, String>,
+    #[serde(default)]
+    pub objectives: Vec<String>,
+    #[serde(default)]
+    pub position: i64,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+/// Something a note or to-do is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntityRef {
+    /// `course`, `unit`, `lesson`, `resource`, `deadline` or `event`.
+    pub kind: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub links: Vec<EntityRef>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Todo {
+    pub id: String,
+    pub text: String,
+    /// YYYY-MM-DD.
+    #[serde(default)]
+    pub due: Option<String>,
+    #[serde(default)]
+    pub done: bool,
+    #[serde(default)]
+    pub position: i64,
+    #[serde(default)]
+    pub links: Vec<EntityRef>,
+    #[serde(default)]
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -234,8 +412,19 @@ pub struct WorkspaceData {
     pub units: Vec<Unit>,
     pub chapters: Vec<Chapter>,
     pub lessons: Vec<Lesson>,
-    pub schedule: Vec<ScheduleEvent>,
+    pub events: Vec<CalendarEvent>,
+    pub holidays: Vec<Holiday>,
     pub deadlines: Vec<Deadline>,
+    #[serde(default)]
+    pub resources: Vec<Resource>,
+    #[serde(default)]
+    pub collections: Vec<Collection>,
+    #[serde(default)]
+    pub templates: Vec<LessonTemplate>,
+    #[serde(default)]
+    pub notes: Vec<Note>,
+    #[serde(default)]
+    pub todos: Vec<Todo>,
 }
 
 /// Everything the UI needs at start-up.
@@ -262,23 +451,107 @@ pub struct Snapshot {
 #[serde(tag = "op", rename_all = "camelCase")]
 #[allow(clippy::enum_variant_names)]
 pub enum Op {
-    UpsertCourse { course: Course },
-    UpsertUnit { unit: Unit },
-    UpsertChapter { chapter: Chapter },
-    UpsertLesson { lesson: Lesson },
-    UpsertDeadline { deadline: Deadline },
+    UpsertYear {
+        year: AcademicYear,
+    },
+    UpsertTerm {
+        term: Term,
+    },
+    UpsertCourse {
+        course: Course,
+    },
+    UpsertUnit {
+        unit: Unit,
+    },
+    UpsertChapter {
+        chapter: Chapter,
+    },
+    UpsertLesson {
+        lesson: Lesson,
+    },
+    UpsertDeadline {
+        deadline: Deadline,
+    },
+    UpsertEvent {
+        event: CalendarEvent,
+    },
+    UpsertHoliday {
+        holiday: Holiday,
+    },
+    UpsertResource {
+        resource: Resource,
+    },
+    UpsertCollection {
+        collection: Collection,
+    },
+    /// Removes the collection only; its resources stay in the library.
+    DeleteCollection {
+        id: String,
+    },
+    UpsertTemplate {
+        template: LessonTemplate,
+    },
+    /// Lessons made from it keep their timeline and text.
+    DeleteTemplate {
+        id: String,
+    },
+    UpsertNote {
+        note: Note,
+    },
+    UpsertTodo {
+        todo: Todo,
+    },
+    DeleteTodo {
+        id: String,
+    },
 }
 
 impl Op {
     /// `<entity_type>:<id>` — the same key the UI uses for its write queue and drafts.
     pub fn key(&self) -> String {
         match self {
+            Op::UpsertYear { year } => format!("year:{}", year.id),
+            Op::UpsertTerm { term } => format!("term:{}", term.id),
             Op::UpsertCourse { course } => format!("course:{}", course.id),
             Op::UpsertUnit { unit } => format!("unit:{}", unit.id),
             Op::UpsertChapter { chapter } => format!("chapter:{}", chapter.id),
             Op::UpsertLesson { lesson } => format!("lesson:{}", lesson.id),
             Op::UpsertDeadline { deadline } => format!("deadline:{}", deadline.id),
+            Op::UpsertEvent { event } => format!("event:{}", event.id),
+            Op::UpsertHoliday { holiday } => format!("holiday:{}", holiday.id),
+            Op::UpsertResource { resource } => format!("resource:{}", resource.id),
+            Op::UpsertCollection { collection } => format!("collection:{}", collection.id),
+            Op::DeleteCollection { id } => format!("collection:{id}"),
+            Op::UpsertTemplate { template } => format!("template:{}", template.id),
+            Op::DeleteTemplate { id } => format!("template:{id}"),
+            Op::UpsertNote { note } => format!("note:{}", note.id),
+            Op::UpsertTodo { todo } => format!("todo:{}", todo.id),
+            Op::DeleteTodo { id } => format!("todo:{id}"),
         }
+    }
+
+    /// The entity whose search-index row this op changes, if it is searchable.
+    pub fn search_target(&self) -> Option<(crate::search::Kind, &str)> {
+        use crate::search::Kind;
+        Some(match self {
+            Op::UpsertCourse { course } => (Kind::Course, &course.id),
+            Op::UpsertUnit { unit } => (Kind::Unit, &unit.id),
+            Op::UpsertChapter { chapter } => (Kind::Chapter, &chapter.id),
+            Op::UpsertLesson { lesson } => (Kind::Lesson, &lesson.id),
+            Op::UpsertDeadline { deadline } => (Kind::Deadline, &deadline.id),
+            Op::UpsertResource { resource } => (Kind::Resource, &resource.id),
+            Op::UpsertNote { note } => (Kind::Note, &note.id),
+            Op::UpsertEvent { .. }
+            | Op::UpsertHoliday { .. }
+            | Op::UpsertYear { .. }
+            | Op::UpsertTerm { .. }
+            | Op::UpsertCollection { .. }
+            | Op::DeleteCollection { .. }
+            | Op::UpsertTemplate { .. }
+            | Op::DeleteTemplate { .. }
+            | Op::UpsertTodo { .. }
+            | Op::DeleteTodo { .. } => return None,
+        })
     }
 }
 

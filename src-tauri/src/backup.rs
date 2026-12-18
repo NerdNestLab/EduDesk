@@ -131,7 +131,7 @@ pub fn create(
     Ok(info)
 }
 
-fn write_sidecar(path: &Path, info: &BackupInfo) -> AppResult<()> {
+pub(crate) fn write_sidecar(path: &Path, info: &BackupInfo) -> AppResult<()> {
     fs::write(sidecar(path), serde_json::to_vec_pretty(info)?)?;
     Ok(())
 }

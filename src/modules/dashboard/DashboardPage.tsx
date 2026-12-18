@@ -1,10 +1,11 @@
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight, EyeOff, LayoutGrid, Maximize2, Plus, RotateCcw, Check } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button, IconButton, PageHeader } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
 import { DEFAULT_WIDGETS, useUI, type WidgetId, type WidgetLayout } from "@/core/state/ui";
-import { isoWeekday } from "@/core/util/format";
+import { localDay } from "@/core/calendar/dates";
+import { agenda, isTeaching } from "@/core/calendar/agenda";
 import { NewCourseDialog } from "@/modules/courses/NewCourseDialog";
 import {
   CoverageWidget, DeadlinesWidget, GradingWidget, PrepWidget, QuickActionsWidget, RecentWidget, TodayWidget, WeekWidget,
@@ -32,15 +33,19 @@ export function DashboardPage() {
   const setWidgets = useUI((s) => s.setWidgets);
   const [customizing, setCustomizing] = useState(false);
   const [newCourse, setNewCourse] = useState(false);
-  const schedule = useWorkspace((s) => s.schedule);
+  const events = useWorkspace((s) => s.events);
+  const holidays = useWorkspace((s) => s.holidays);
   const lessons = useWorkspace((s) => s.lessons);
   const deadlines = useWorkspace((s) => s.deadlines);
 
   const teacherName = useUI((s) => s.teacherName);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const wd = isoWeekday();
-  const classesToday = wd <= 5 ? schedule.filter((e) => e.day === wd && (e.kind === "class" || e.kind === "lab" || e.kind === "journal-club")).length : 0;
+  const today = localDay();
+  const classesToday = useMemo(
+    () => agenda({ events, holidays, lessons }, today, today).filter((i) => (i.occurrence ? isTeaching(i.occurrence.event.kind) : true)).length,
+    [events, holidays, lessons, today],
+  );
   const drafts = lessons.filter((l) => l.status === "draft" && l.date).length;
   const open = deadlines.filter((d) => !d.done).length;
 

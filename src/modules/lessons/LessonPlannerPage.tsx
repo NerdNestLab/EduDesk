@@ -4,8 +4,9 @@ import {
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
   Redo2, Search, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
+import { moveToTrash } from "@/core/data/trash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, Card, EmptyState, IconButton, inputClass, textareaClass } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, IconButton, inputClass, inputCls, textareaClass } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
 import type { BloomLevel, Lesson, LessonSections, LessonStatus } from "@/core/data/types";
 import { newId } from "@/core/data/ids";
@@ -13,7 +14,12 @@ import { useToolbarContext } from "@/core/state/toolbar";
 import { useUI } from "@/core/state/ui";
 import { formatDate } from "@/core/util/format";
 import { STATUS_META } from "@/modules/dashboard/widgets";
+import { showToast } from "@/shell/Toasts";
+import { ExportLessonDialog } from "./ExportLessonDialog";
+import { LessonReferences } from "./LessonReferences";
 import { LessonTimeline } from "./LessonTimeline";
+import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
+import { applyTemplate } from "@/core/data/lessonTemplates";
 
 export function LessonPlannerPage() {
   const lessonId = useUI((s) => s.route.params?.lessonId);
@@ -57,7 +63,7 @@ function LessonList({ activeId }: { activeId?: string }) {
       <div className="space-y-2 border-b border-line p-3">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={clsx(inputClass, "pl-8")} placeholder="Filter lessons…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter lessons" />
+          <input className={inputCls("pl-8")} placeholder="Filter lessons…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter lessons" />
         </div>
         <select className={inputClass} value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} aria-label="Course">
           <option value="all">All courses</option>
@@ -182,6 +188,15 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const pushRecent = useUI((s) => s.pushRecent);
   const favorites = useUI((s) => s.favorites);
   const toggleFavorite = useUI((s) => s.toggleFavorite);
+  const libraryOn = useUI((s) => s.enabledModules.includes("library"));
+  const [exporting, setExporting] = useState(false);
+  // Where the cursor was last in the lesson text: citations are inserted there.
+  const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
+  const [citeKey, setCiteKey] = useState<keyof LessonSections>("content");
+  const remember = (key: keyof LessonSections, el: HTMLTextAreaElement) => {
+    caret.current = { key, start: el.selectionStart, end: el.selectionEnd };
+    if (key !== citeKey) setCiteKey(key);
+  };
 
   const apply = useCallback((l: Lesson) => updateLesson(l.id, l), [updateLesson]);
   const history = useLessonHistory(lesson, apply);
@@ -207,8 +222,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "undo", label: "Undo", icon: Undo2, shortcut: "Ctrl Z", disabled: !history.canUndo, onClick: history.undo },
         { id: "redo", label: "Redo", icon: Redo2, shortcut: "Ctrl Y", disabled: !history.canRedo, onClick: history.redo },
         { id: "dup", label: "Duplicate lesson", icon: Copy, onClick: () => { const d = duplicateLesson(lessonId); if (d) navigate("lessons", { lessonId: d.id }); } },
+        { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
-        { id: "export", label: "Export PDF / DOCX", icon: FileDown, disabled: true, reason: "available in Milestone 2", onClick: () => {} },
+        { id: "export", label: "Export as PDF or Word", icon: FileDown, onClick: () => setExporting(true) },
       ] : [],
     },
     [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo],
@@ -230,6 +246,19 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
     return <div className="p-8"><EmptyState icon={FileText} title="Lesson not found" /></div>;
   }
 
+  const cite = (text: string) => {
+    const { key, start, end } = caret.current;
+    const value = lesson.sections[key];
+    const at = start < 0 ? value.length : start;
+    const to = start < 0 ? value.length : end;
+    const before = value.slice(0, at);
+    const pad = before && !/\s$/.test(before) ? " " : "";
+    const next = `${before}${pad}${text}${value.slice(to)}`;
+    edit(`sec-${key}`, { sections: { ...lesson.sections, [key]: next } });
+    caret.current = { key, start: at + pad.length + text.length, end: at + pad.length + text.length };
+    showToast({ message: `Cited ${text} in ${SECTIONS.find((x) => x.key === key)?.label}.` });
+  };
+
   return (
     <div className="mx-auto max-w-[1100px] px-7 py-6">
       {/* Header */}
@@ -250,20 +279,20 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             Date
-            <input type="date" className={clsx(inputClass, "w-40")} value={lesson.date ? lesson.date.slice(0, 10) : ""}
+            <input type="date" className={inputCls("w-40")} value={lesson.date ? lesson.date.slice(0, 10) : ""}
               onChange={(e) => edit("date", { date: e.target.value ? new Date(`${e.target.value}T09:00:00`).toISOString() : null })} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Class duration
             <div className="flex items-center gap-1.5">
-              <input type="number" min={5} max={600} className={clsx(inputClass, "w-20")} value={lesson.durationMinutes}
+              <input type="number" min={5} max={600} className={inputCls("w-20")} value={lesson.durationMinutes}
                 onChange={(e) => edit("duration", { durationMinutes: Math.max(5, Number(e.target.value) || 5) })} />
               <span className="text-subtle">min</span>
             </div>
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Unit
-            <select className={clsx(inputClass, "w-56")} value={lesson.unitId ?? ""} onChange={(e) => edit("unit", { unitId: e.target.value || null, chapterId: null })}>
+            <select className={inputCls("w-56")} value={lesson.unitId ?? ""} onChange={(e) => edit("unit", { unitId: e.target.value || null, chapterId: null })}>
               <option value="">No unit</option>
               {units.map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
             </select>
@@ -288,6 +317,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           components={lesson.components}
           duration={lesson.durationMinutes}
           onChange={(components) => edit("components", { components })}
+          onApplyTemplate={(t) => edit("template", applyTemplate(lesson, t))}
         />
 
         <Card title="Learning objectives" icon={Target} actions={<span className="text-[11px] text-subtle">Bloom's taxonomy</span>}>
@@ -326,6 +356,18 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           </Button>
         </Card>
 
+        {libraryOn && (
+          <LessonReferences
+            courseId={lesson.courseId}
+            items={lesson.resources}
+            onChange={(resources) => edit("resources", { resources })}
+            onCite={cite}
+            citeTarget={SECTIONS.find((x) => x.key === citeKey)?.label ?? "the lesson"}
+          />
+        )}
+
+        <LinkedWorkspaceCard about={{ kind: "lesson", id: lesson.id }} />
+
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {SECTIONS.map((s) => (
             <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined}>
@@ -335,12 +377,15 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
                 rows={s.key === "content" ? 6 : 4}
                 value={lesson.sections[s.key]}
                 placeholder={s.placeholder}
-                onChange={(e) => edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } })}
+                onChange={(e) => { edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } }); remember(s.key, e.target); }}
+                onSelect={(e) => remember(s.key, e.currentTarget)}
+                onFocus={(e) => remember(s.key, e.currentTarget)}
               />
             </Card>
           ))}
         </div>
       </div>
+      {exporting && <ExportLessonDialog lesson={lesson} onClose={() => setExporting(false)} />}
     </div>
   );
 }

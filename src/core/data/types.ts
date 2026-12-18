@@ -69,14 +69,152 @@ export interface Lesson {
   objectives: Objective[];
   components: LessonComponent[];
   sections: LessonSections;
+  /** Library resources the lesson uses or cites, in order. */
+  resources: LessonResource[];
   updatedAt: string;
 }
 
-export type EventKind = "class" | "lab" | "office-hours" | "meeting" | "journal-club";
-export interface ScheduleEvent { id: ID; courseId: ID | null; title: string; kind: EventKind; day: number; start: string; end: string; room?: string; lessonId?: ID }
+/** One part of a lesson template's timeline, with its share of the class time (shares add up to 1). */
+export interface TemplatePart { kind: ComponentKind; title: string; share: number }
 
-export type DeadlineKind = "exam" | "assignment" | "grading" | "presentation";
-export interface Deadline { id: ID; courseId: ID; title: string; kind: DeadlineKind; due: string; done: boolean }
+/**
+ * A lesson structure: timeline parts, plus optional starter text for the lesson sections and
+ * starter objectives. Starters only fill what a lesson leaves empty.
+ */
+export interface LessonTemplate {
+  id: ID;
+  name: string;
+  description: string;
+  parts: TemplatePart[];
+  sections: Partial<LessonSections>;
+  objectives: string[];
+  position: number;
+  updatedAt: string;
+  /** Ships with the app and cannot be changed (copy it to make your own version). */
+  builtIn?: boolean;
+}
+
+/** What a note or to-do can be about. */
+export type LinkKind = "course" | "unit" | "lesson" | "resource" | "deadline" | "event";
+export interface EntityRef { kind: LinkKind; id: ID }
+
+export interface Note {
+  id: ID;
+  title: string;
+  body: string;
+  pinned: boolean;
+  links: EntityRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Todo {
+  id: ID;
+  text: string;
+  /** YYYY-MM-DD. */
+  due: string | null;
+  done: boolean;
+  position: number;
+  links: EntityRef[];
+  createdAt: string;
+}
+
+/** A resource used or cited in a lesson; `locator` says where ("p. 12", "ch. 3"). */
+export interface LessonResource { resourceId: ID; locator: string }
+
+export type ResourceKind =
+  | "document" | "slides" | "spreadsheet" | "image" | "audio" | "video"
+  | "article" | "book" | "chapter" | "webpage" | "link" | "other";
+
+/** A file kept in the library store (once per content). */
+export interface BlobInfo {
+  sha256: string;
+  sizeBytes: number;
+  ext: string;
+  mime: string;
+  /** Text extraction for search: still to do, done, no text in this kind of file, or unreadable. */
+  textStatus: "pending" | "done" | "none" | "failed";
+}
+
+/** A person in a citation (CSL-JSON). Organisations use `literal`. */
+export interface CslName { family?: string; given?: string; literal?: string; suffix?: string; "non-dropping-particle"?: string; "dropping-particle"?: string }
+export interface CslDate { "date-parts"?: Array<Array<number | string>>; literal?: string; raw?: string }
+
+/** Citation metadata as a CSL-JSON item (the format reference managers exchange). */
+export interface Citation {
+  type?: string;
+  title?: string;
+  author?: CslName[];
+  editor?: CslName[];
+  issued?: CslDate;
+  accessed?: CslDate;
+  "container-title"?: string;
+  volume?: string | number;
+  issue?: string | number;
+  page?: string;
+  edition?: string | number;
+  publisher?: string;
+  "publisher-place"?: string;
+  DOI?: string;
+  URL?: string;
+  ISBN?: string;
+  [field: string]: unknown;
+}
+
+export interface Resource {
+  id: ID;
+  title: string;
+  kind: ResourceKind;
+  courseId: ID | null;
+  blob: BlobInfo | null;
+  originalName: string | null;
+  url: string | null;
+  doi: string | null;
+  citation: Citation | null;
+  notes: string;
+  tags: string[];
+  collectionIds: ID[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Collection { id: ID; name: string; position: number }
+
+export type EventKind = "class" | "lab" | "office-hours" | "meeting" | "journal-club" | "exam" | "other";
+
+/**
+ * A dated calendar event, optionally repeating. Dates are `YYYY-MM-DD` and times `HH:MM` in local
+ * wall time; an all-day event has no times. A moved or changed occurrence of a repeating event is
+ * its own event with `seriesId` and `recurrenceDate`, and the series lists that date in `exdates`.
+ */
+export interface CalendarEvent {
+  id: ID;
+  courseId: ID | null;
+  title: string;
+  kind: EventKind;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  /** RFC 5545 RRULE value, e.g. `FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261218`; null = happens once. */
+  rrule: string | null;
+  exdates: string[];
+  /** Repeating events skip holidays, breaks and no-class days. */
+  skipHolidays: boolean;
+  location: string;
+  notes: string;
+  seriesId: ID | null;
+  recurrenceDate: string | null;
+  /** UID it was imported with, so importing the same file again adds nothing. */
+  icsUid: string | null;
+  updatedAt: string;
+}
+
+export type HolidayKind = "holiday" | "break" | "no-classes";
+export interface Holiday { id: ID; title: string; startDate: string; endDate: string; kind: HolidayKind; icsUid: string | null }
+
+export type DeadlineKind = "exam" | "assignment" | "grading" | "presentation" | "other";
+export interface Deadline { id: ID; courseId: ID | null; title: string; kind: DeadlineKind; due: string; done: boolean }
 
 export interface RecentDocument { id: ID; title: string; kind: "docx" | "pptx" | "pdf" | "xlsx" | "note"; courseId: ID | null; openedAt: string }
 

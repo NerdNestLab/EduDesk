@@ -7,6 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::db::now;
 use crate::error::{AppResult, invalid};
 use crate::models::*;
+use crate::search;
+use crate::workspace;
 
 // ───────────────────────────── reading ─────────────────────────────
 
@@ -156,28 +158,31 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
 
     let lessons = load_lessons(conn)?;
 
-    let schedule = conn
+    let events = load_events(conn)?;
+    let holidays = conn
         .prepare(
-            "SELECT id, course_id, title, kind, weekday, start_time, end_time, room, lesson_id
-             FROM schedule_slots ORDER BY weekday, start_time, id",
+            "SELECT id, title, start_date, end_date, kind, ics_uid FROM holidays
+             WHERE deleted_at IS NULL ORDER BY start_date, id",
         )?
         .query_map([], |r| {
-            Ok(ScheduleEvent {
+            Ok(Holiday {
                 id: r.get(0)?,
-                course_id: r.get(1)?,
-                title: r.get(2)?,
-                kind: r.get(3)?,
-                day: r.get(4)?,
-                start: r.get(5)?,
-                end: r.get(6)?,
-                room: r.get(7)?,
-                lesson_id: r.get(8)?,
+                title: r.get(1)?,
+                start_date: r.get(2)?,
+                end_date: r.get(3)?,
+                kind: r.get(4)?,
+                ics_uid: r.get(5)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
     let deadlines = conn
-        .prepare("SELECT id, course_id, title, kind, due_at, done_at IS NOT NULL FROM deadlines ORDER BY due_at, id")?
+        .prepare(
+            "SELECT d.id, d.course_id, d.title, d.kind, d.due_at, d.done_at IS NOT NULL
+             FROM deadlines d LEFT JOIN courses c ON c.id = d.course_id
+             WHERE d.deleted_at IS NULL AND (d.course_id IS NULL OR c.deleted_at IS NULL)
+             ORDER BY d.due_at, d.id",
+        )?
         .query_map([], |r| {
             Ok(Deadline {
                 id: r.get(0)?,
@@ -197,12 +202,151 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
         units,
         chapters,
         lessons,
-        schedule,
+        events,
+        holidays,
         deadlines,
+        resources: load_resources(conn)?,
+        collections: load_collections(conn)?,
+        templates: workspace::load_templates(conn)?,
+        notes: workspace::load_notes(conn)?,
+        todos: workspace::load_todos(conn)?,
     })
 }
 
+/// Live resources (not trashed) with their file, tags and collections.
+pub fn load_resources(conn: &Connection) -> AppResult<Vec<Resource>> {
+    let mut tags: HashMap<String, Vec<String>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT rt.resource_id, t.name FROM resource_tags rt JOIN tags t ON t.id = rt.tag_id ORDER BY t.name COLLATE NOCASE")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+    {
+        let (id, name) = row?;
+        tags.entry(id).or_default().push(name);
+    }
+    let mut collections: HashMap<String, Vec<String>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT resource_id, collection_id FROM collection_items ORDER BY collection_id")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+    {
+        let (id, col) = row?;
+        collections.entry(id).or_default().push(col);
+    }
+    let rows = conn
+        .prepare(
+            "SELECT r.id, r.title, r.kind, r.course_id, r.blob_sha256, b.size_bytes, b.ext, b.mime, b.text_status,
+                    r.original_name, r.url, r.doi, r.csl_json, r.notes, r.created_at, r.updated_at
+             FROM resources r LEFT JOIN file_blobs b ON b.sha256 = r.blob_sha256
+             WHERE r.deleted_at IS NULL ORDER BY r.created_at DESC, r.id",
+        )?
+        .query_map([], |r| {
+            let sha: Option<String> = r.get(4)?;
+            let csl: Option<String> = r.get(12)?;
+            Ok((
+                Resource {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    kind: r.get(2)?,
+                    course_id: r.get(3)?,
+                    blob: match sha {
+                        Some(sha256) => Some(BlobInfo {
+                            sha256,
+                            size_bytes: r.get(5)?,
+                            ext: r.get(6)?,
+                            mime: r.get(7)?,
+                            text_status: r.get(8)?,
+                        }),
+                        None => None,
+                    },
+                    original_name: r.get(9)?,
+                    url: r.get(10)?,
+                    doi: r.get(11)?,
+                    citation: None,
+                    notes: r.get(13)?,
+                    tags: Vec::new(),
+                    collection_ids: Vec::new(),
+                    created_at: r.get(14)?,
+                    updated_at: r.get(15)?,
+                },
+                csl,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter()
+        .map(|(mut res, csl)| {
+            res.citation = csl.map(|c| serde_json::from_str(&c)).transpose()?;
+            res.tags = tags.remove(&res.id).unwrap_or_default();
+            res.collection_ids = collections.remove(&res.id).unwrap_or_default();
+            Ok(res)
+        })
+        .collect()
+}
+
+fn load_collections(conn: &Connection) -> AppResult<Vec<Collection>> {
+    Ok(conn
+        .prepare(
+            "SELECT id, name, position FROM collections ORDER BY position, name COLLATE NOCASE",
+        )?
+        .query_map([], |r| {
+            Ok(Collection {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                position: r.get(2)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Live events: not trashed, of a live course (or none), and not part of a trashed series.
+fn load_events(conn: &Connection) -> AppResult<Vec<CalendarEvent>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.course_id, e.title, e.kind, e.start_date, e.end_date, e.start_time, e.end_time,
+                e.rrule, e.exdates, e.skip_holidays, e.location, e.notes, e.series_id, e.recurrence_date,
+                e.ics_uid, e.updated_at
+         FROM calendar_events e
+         LEFT JOIN courses c ON c.id = e.course_id
+         LEFT JOIN calendar_events s ON s.id = e.series_id
+         WHERE e.deleted_at IS NULL AND (e.course_id IS NULL OR c.deleted_at IS NULL)
+           AND (e.series_id IS NULL OR s.deleted_at IS NULL)
+         ORDER BY e.start_date, e.start_time, e.id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let exdates: String = r.get(9)?;
+        Ok(CalendarEvent {
+            id: r.get(0)?,
+            course_id: r.get(1)?,
+            title: r.get(2)?,
+            kind: r.get(3)?,
+            start_date: r.get(4)?,
+            end_date: r.get(5)?,
+            start_time: r.get(6)?,
+            end_time: r.get(7)?,
+            rrule: r.get(8)?,
+            exdates: serde_json::from_str(&exdates).unwrap_or_default(),
+            skip_holidays: r.get(10)?,
+            location: r.get(11)?,
+            notes: r.get(12)?,
+            series_id: r.get(13)?,
+            recurrence_date: r.get(14)?,
+            ics_uid: r.get(15)?,
+            updated_at: r.get(16)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
+    // Links to trashed resources are kept (restoring the resource brings them back); the UI
+    // shows only resources it knows.
+    let mut refs: HashMap<String, Vec<LessonResource>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT lesson_id, resource_id, locator FROM lesson_resources ORDER BY lesson_id, position")?
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, LessonResource { resource_id: r.get(1)?, locator: r.get(2)? }))
+        })?
+    {
+        let (lesson_id, lr) = row?;
+        refs.entry(lesson_id).or_default().push(lr);
+    }
     let mut objectives: HashMap<String, Vec<Objective>> = HashMap::new();
     for row in conn
         .prepare("SELECT lesson_id, id, text, bloom_level, outcome_id FROM lesson_objectives ORDER BY lesson_id, position, id")?
@@ -280,6 +424,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
                 objectives: Vec::new(),
                 components: Vec::new(),
                 sections: LessonSections::default(),
+                resources: Vec::new(),
                 updated_at: r.get(9)?,
             })
         })?
@@ -289,6 +434,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
             l.objectives = objectives.remove(&l.id).unwrap_or_default();
             l.components = components.remove(&l.id).unwrap_or_default();
             l.sections = sections.remove(&l.id).unwrap_or_default();
+            l.resources = refs.remove(&l.id).unwrap_or_default();
             l
         })
         .collect();
@@ -382,8 +528,12 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
         "SELECT EXISTS (SELECT 1 FROM courses WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM academic_years WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM terms WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM schedule_slots WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)",
+             OR EXISTS (SELECT 1 FROM calendar_events WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM holidays WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM resources WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM notes WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM todos WHERE is_sample = 1)",
         [],
         |r| r.get(0),
     )?)
@@ -392,7 +542,9 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
 /// (courses, lessons) — used in backup sidecars and the restore preview.
 pub fn counts(conn: &Connection) -> AppResult<(i64, i64)> {
     Ok(conn.query_row(
-        "SELECT (SELECT count(*) FROM courses WHERE deleted_at IS NULL), (SELECT count(*) FROM lessons)",
+        "SELECT (SELECT count(*) FROM courses WHERE deleted_at IS NULL),
+                (SELECT count(*) FROM curriculum_nodes n JOIN courses c ON c.id = n.course_id
+                  WHERE n.kind = 'lesson' AND n.deleted_at IS NULL AND c.deleted_at IS NULL)",
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?)
@@ -417,11 +569,32 @@ pub fn apply_ops(conn: &mut Connection, ops: &[Op]) -> AppResult<()> {
     write_tx(conn, |tx| {
         for op in ops {
             match op {
+                Op::UpsertYear { year } => save_year(tx, year)?,
+                Op::UpsertTerm { term } => save_term(tx, term)?,
                 Op::UpsertCourse { course } => upsert_course(tx, course)?,
                 Op::UpsertUnit { unit } => upsert_unit(tx, unit)?,
                 Op::UpsertChapter { chapter } => upsert_chapter(tx, chapter)?,
                 Op::UpsertLesson { lesson } => upsert_lesson(tx, lesson)?,
                 Op::UpsertDeadline { deadline } => upsert_deadline(tx, deadline)?,
+                Op::UpsertEvent { event } => upsert_event(tx, event)?,
+                Op::UpsertHoliday { holiday } => upsert_holiday(tx, holiday)?,
+                Op::UpsertResource { resource } => upsert_resource(tx, resource)?,
+                Op::UpsertCollection { collection } => upsert_collection(tx, collection)?,
+                Op::DeleteCollection { id } => {
+                    tx.execute("DELETE FROM collections WHERE id = ?1", [id])?;
+                }
+                Op::UpsertTemplate { template } => workspace::upsert_template(tx, template)?,
+                Op::DeleteTemplate { id } => {
+                    tx.execute("DELETE FROM lesson_templates WHERE id = ?1", [id])?;
+                }
+                Op::UpsertNote { note } => workspace::upsert_note(tx, note)?,
+                Op::UpsertTodo { todo } => workspace::upsert_todo(tx, todo)?,
+                Op::DeleteTodo { id } => {
+                    tx.execute("DELETE FROM todos WHERE id = ?1", [id])?;
+                }
+            }
+            if let Some((kind, id)) = op.search_target() {
+                search::reindex(tx, kind, id)?;
             }
             // Saved: its crash-recovery draft is no longer needed (same transaction).
             tx.execute("DELETE FROM drafts WHERE key = ?1", [op.key()])?;
@@ -499,6 +672,37 @@ pub fn upsert_term(tx: &Transaction, t: &Term, position: i64) -> AppResult<()> {
         params![t.id, t.year_id, t.name, t.start_date, t.end_date, position, now()],
     )?;
     Ok(())
+}
+
+/// A year edited in the app: checked, then saved.
+fn save_year(tx: &Transaction, y: &AcademicYear) -> AppResult<()> {
+    if y.name.trim().is_empty() {
+        return invalid("An academic year needs a name.");
+    }
+    if !is_date(&y.start_date) || !is_date(&y.end_date) || y.end_date < y.start_date {
+        return invalid("An academic year needs a start date and an end date after it.");
+    }
+    upsert_year(tx, y)
+}
+
+/// A term edited in the app: checked, then saved (new terms go after the year's others).
+fn save_term(tx: &Transaction, t: &Term) -> AppResult<()> {
+    if t.name.trim().is_empty() {
+        return invalid("A term needs a name.");
+    }
+    if !is_date(&t.start_date) || !is_date(&t.end_date) || t.end_date < t.start_date {
+        return invalid("A term needs a start date and an end date after it.");
+    }
+    if !exists(tx, "academic_years", &t.year_id)? {
+        return invalid("A term must belong to an academic year.");
+    }
+    let position: i64 = tx.query_row(
+        "SELECT COALESCE((SELECT position FROM terms WHERE id = ?1),
+                         (SELECT COALESCE(MAX(position) + 1, 0) FROM terms WHERE academic_year_id = ?2))",
+        params![t.id, t.year_id],
+        |r| r.get(0),
+    )?;
+    upsert_term(tx, t, position)
 }
 
 pub fn upsert_course(tx: &Transaction, c: &Course) -> AppResult<()> {
@@ -673,22 +877,279 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
             params![l.id, kind, title, l.sections.get(kind), i as i64, ts],
         )?;
     }
+
+    // Resources used or cited, in order. A resource deleted for good in the meantime is dropped
+    // (the window may still list it), so the lesson itself always saves.
+    tx.execute("DELETE FROM lesson_resources WHERE lesson_id = ?1", [&l.id])?;
+    for (i, r) in l.resources.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO lesson_resources (lesson_id, resource_id, position, locator)
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM resources WHERE id = ?2)
+             ON CONFLICT(lesson_id, resource_id) DO NOTHING",
+            params![l.id, r.resource_id, i as i64, r.locator.trim()],
+        )?;
+    }
     Ok(())
 }
 
-pub fn upsert_schedule(tx: &Transaction, e: &ScheduleEvent) -> AppResult<()> {
+pub const RESOURCE_KINDS: &[&str] = &[
+    "document",
+    "slides",
+    "spreadsheet",
+    "image",
+    "audio",
+    "video",
+    "article",
+    "book",
+    "chapter",
+    "webpage",
+    "link",
+    "other",
+];
+
+/// Normalise a DOI: lower-case, without `https://doi.org/` or `doi:`. None if it is not one.
+pub fn normalize_doi(input: &str) -> Option<String> {
+    let s = input.trim();
+    let start = s.find("10.")?;
+    let doi = s[start..]
+        .trim_end_matches(['.', ',', ';', ')'])
+        .to_lowercase();
+    let (prefix, suffix) = doi.split_once('/')?;
+    let ok = prefix.len() > 3
+        && prefix[3..].chars().all(|c| c.is_ascii_digit() || c == '.')
+        && !suffix.is_empty()
+        && !suffix.chars().any(char::is_whitespace);
+    ok.then_some(doi)
+}
+
+pub fn upsert_resource(tx: &Transaction, r: &Resource) -> AppResult<()> {
+    if r.title.trim().is_empty() {
+        return invalid("A resource needs a title.");
+    }
+    if !RESOURCE_KINDS.contains(&r.kind.as_str()) {
+        return invalid(format!("unknown resource kind {}", r.kind));
+    }
+    if let Some(u) = &r.url
+        && !u.is_empty()
+        && !(u.starts_with("http://") || u.starts_with("https://"))
+    {
+        return invalid("Web addresses must start with http:// or https://.");
+    }
+    let doi = match r.doi.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(d) => Some(normalize_doi(d).ok_or_else(|| {
+            crate::error::AppError::Validation(format!("{d} is not a DOI (they start with 10.)"))
+        })?),
+    };
+    if let Some(c) = &r.citation
+        && !c.is_object()
+    {
+        return invalid("A citation must be a CSL-JSON object.");
+    }
+    let sha = r.blob.as_ref().map(|b| b.sha256.as_str());
+    // The file of an existing resource cannot be swapped by the UI; it comes from importing.
+    let current: Option<Option<String>> = tx
+        .query_row(
+            "SELECT blob_sha256 FROM resources WHERE id = ?1",
+            [&r.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(cur) = &current
+        && cur.as_deref() != sha
+    {
+        return invalid("The stored file of a resource cannot be changed.");
+    }
+    if current.is_none()
+        && let Some(sha) = sha
+        && !tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)",
+            [sha],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return invalid("That file is not in the library store.");
+    }
+    let empty_none = |o: &Option<String>| {
+        o.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
     tx.execute(
-        "INSERT INTO schedule_slots (id, course_id, lesson_id, title, kind, weekday, start_time, end_time, room, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-         ON CONFLICT(id) DO UPDATE SET course_id = excluded.course_id, lesson_id = excluded.lesson_id,
-           title = excluded.title, kind = excluded.kind, weekday = excluded.weekday, start_time = excluded.start_time,
-           end_time = excluded.end_time, room = excluded.room, updated_at = excluded.updated_at",
-        params![e.id, e.course_id, e.lesson_id, e.title, e.kind, e.day, e.start, e.end, e.room, now()],
+        "INSERT INTO resources (id, title, kind, course_id, blob_sha256, original_name, url, doi, csl_json, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, kind = excluded.kind, course_id = excluded.course_id,
+           url = excluded.url, doi = excluded.doi, csl_json = excluded.csl_json, notes = excluded.notes,
+           updated_at = excluded.updated_at",
+        params![
+            r.id,
+            r.title.trim(),
+            r.kind,
+            r.course_id,
+            sha,
+            r.original_name,
+            empty_none(&r.url),
+            doi,
+            r.citation.as_ref().map(serde_json::to_string).transpose()?,
+            r.notes,
+            now()
+        ],
+    )?;
+
+    // Tags by name (case-insensitive); unused tags disappear.
+    tx.execute("DELETE FROM resource_tags WHERE resource_id = ?1", [&r.id])?;
+    for name in &r.tags {
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO tags (id, name) VALUES ('tag_' || lower(hex(randomblob(8))), ?1) ON CONFLICT(name) DO NOTHING",
+            [name],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO resource_tags (resource_id, tag_id) SELECT ?1, id FROM tags WHERE name = ?2",
+            params![r.id, name],
+        )?;
+    }
+    tx.execute(
+        "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
+        [],
+    )?;
+
+    tx.execute(
+        "DELETE FROM collection_items WHERE resource_id = ?1",
+        [&r.id],
+    )?;
+    for c in &r.collection_ids {
+        if !exists(tx, "collections", c)? {
+            return invalid(format!("collection {c} does not exist"));
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO collection_items (collection_id, resource_id) VALUES (?1, ?2)",
+            params![c, r.id],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn upsert_collection(tx: &Transaction, c: &Collection) -> AppResult<()> {
+    if c.name.trim().is_empty() {
+        return invalid("A collection needs a name.");
+    }
+    tx.execute(
+        "INSERT INTO collections (id, name, position, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position, updated_at = excluded.updated_at",
+        params![c.id, c.name.trim(), c.position, now()],
+    )?;
+    Ok(())
+}
+
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+fn is_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 5
+        && b[2] == b':'
+        && s[..2] < *"24"
+        && s[3..] < *"60"
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 2 || c.is_ascii_digit())
+}
+
+fn check_event(e: &CalendarEvent) -> AppResult<()> {
+    if e.title.trim().is_empty() {
+        return invalid("An event needs a title.");
+    }
+    if !is_date(&e.start_date) || !is_date(&e.end_date) || e.exdates.iter().any(|d| !is_date(d)) {
+        return invalid("Event dates must look like YYYY-MM-DD.");
+    }
+    for t in [&e.start_time, &e.end_time].into_iter().flatten() {
+        if !is_time(t) {
+            return invalid("Event times must look like HH:MM.");
+        }
+    }
+    if let Some(r) = &e.rrule
+        && (r.is_empty()
+            || !r
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"=;,-+".contains(&c)))
+    {
+        return invalid("The repeat rule is not valid.");
+    }
+    Ok(())
+}
+
+pub fn upsert_event(tx: &Transaction, e: &CalendarEvent) -> AppResult<()> {
+    check_event(e)?;
+    tx.execute(
+        "INSERT INTO calendar_events (id, course_id, title, kind, start_date, end_date, start_time, end_time, rrule,
+           exdates, skip_holidays, location, notes, series_id, recurrence_date, ics_uid, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+         ON CONFLICT(id) DO UPDATE SET course_id = excluded.course_id, title = excluded.title, kind = excluded.kind,
+           start_date = excluded.start_date, end_date = excluded.end_date, start_time = excluded.start_time,
+           end_time = excluded.end_time, rrule = excluded.rrule, exdates = excluded.exdates,
+           skip_holidays = excluded.skip_holidays, location = excluded.location, notes = excluded.notes,
+           series_id = excluded.series_id, recurrence_date = excluded.recurrence_date,
+           ics_uid = COALESCE(excluded.ics_uid, calendar_events.ics_uid), updated_at = excluded.updated_at",
+        params![
+            e.id,
+            e.course_id,
+            e.title,
+            e.kind,
+            e.start_date,
+            e.end_date,
+            e.start_time,
+            e.end_time,
+            e.rrule,
+            serde_json::to_string(&e.exdates)?,
+            e.skip_holidays,
+            e.location,
+            e.notes,
+            e.series_id,
+            e.recurrence_date,
+            e.ics_uid,
+            now()
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn upsert_holiday(tx: &Transaction, h: &Holiday) -> AppResult<()> {
+    if h.title.trim().is_empty() {
+        return invalid("A holiday needs a name.");
+    }
+    if !is_date(&h.start_date) || !is_date(&h.end_date) {
+        return invalid("Holiday dates must look like YYYY-MM-DD.");
+    }
+    tx.execute(
+        "INSERT INTO holidays (id, title, start_date, end_date, kind, ics_uid, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, start_date = excluded.start_date,
+           end_date = excluded.end_date, kind = excluded.kind,
+           ics_uid = COALESCE(excluded.ics_uid, holidays.ics_uid), updated_at = excluded.updated_at",
+        params![h.id, h.title, h.start_date, h.end_date, h.kind, h.ics_uid, now()],
     )?;
     Ok(())
 }
 
 pub fn upsert_deadline(tx: &Transaction, d: &Deadline) -> AppResult<()> {
+    if d.title.trim().is_empty() {
+        return invalid("A deadline needs a title.");
+    }
+    if d.due.trim().is_empty() {
+        return invalid("A deadline needs a due date.");
+    }
     let ts = now();
     tx.execute(
         "INSERT INTO deadlines (id, course_id, title, kind, due_at, done_at, updated_at)
@@ -767,6 +1228,22 @@ pub fn import(
             }
             upsert_chapter(tx, ch)?;
         }
+        // Resources before lessons, which cite them.
+        for c in &data.collections {
+            if exists(tx, "collections", &c.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_collection(tx, c)?;
+        }
+        for r in &data.resources {
+            if exists(tx, "resources", &r.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_resource(tx, r)?;
+            flag("resources", &r.id)?;
+        }
         for l in &data.lessons {
             if exists(tx, "curriculum_nodes", &l.id)? {
                 rep.skipped += 1;
@@ -775,13 +1252,24 @@ pub fn import(
             upsert_lesson(tx, l)?;
             rep.lessons += 1;
         }
-        for e in &data.schedule {
-            if exists(tx, "schedule_slots", &e.id)? {
+        // Series first, then the occurrences that point at them.
+        let mut events: Vec<&CalendarEvent> = data.events.iter().collect();
+        events.sort_by_key(|e| e.series_id.is_some());
+        for e in events {
+            if exists(tx, "calendar_events", &e.id)? {
                 rep.skipped += 1;
                 continue;
             }
-            upsert_schedule(tx, e)?;
-            flag("schedule_slots", &e.id)?;
+            upsert_event(tx, e)?;
+            flag("calendar_events", &e.id)?;
+        }
+        for h in &data.holidays {
+            if exists(tx, "holidays", &h.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_holiday(tx, h)?;
+            flag("holidays", &h.id)?;
         }
         for d in &data.deadlines {
             if exists(tx, "deadlines", &d.id)? {
@@ -791,6 +1279,30 @@ pub fn import(
             upsert_deadline(tx, d)?;
             flag("deadlines", &d.id)?;
         }
+        for t in &data.templates {
+            if exists(tx, "lesson_templates", &t.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_template(tx, t)?;
+        }
+        for n in &data.notes {
+            if exists(tx, "notes", &n.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_note(tx, n)?;
+            flag("notes", &n.id)?;
+        }
+        for t in &data.todos {
+            if exists(tx, "todos", &t.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            workspace::upsert_todo(tx, t)?;
+            flag("todos", &t.id)?;
+        }
+        search::rebuild(tx)?;
         Ok(rep)
     })
 }
@@ -799,8 +1311,17 @@ pub fn import(
 pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
     write_tx(conn, |tx| {
         let mut n = tx.execute("DELETE FROM courses WHERE is_sample = 1", [])?;
-        n += tx.execute("DELETE FROM schedule_slots WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM calendar_events WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM holidays WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM deadlines WHERE is_sample = 1", [])?;
+        // Sample resources carry no stored files, so nothing is left behind on disk.
+        n += tx.execute("DELETE FROM resources WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM notes WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM todos WHERE is_sample = 1", [])?;
+        tx.execute(
+            "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
+            [],
+        )?;
         n += tx.execute(
             "DELETE FROM terms WHERE is_sample = 1 AND NOT EXISTS (SELECT 1 FROM courses WHERE term_id = terms.id)",
             [],
@@ -819,6 +1340,7 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
                 [],
             )?;
         }
+        search::prune(tx)?;
         Ok(n)
     })
 }
@@ -946,16 +1468,14 @@ pub(crate) mod tests {
                 lesson("l1", "c1", Some("u1"), Some("ch1")),
                 lesson("l2", "c1", Some("u1"), None),
             ],
-            schedule: vec![ScheduleEvent {
-                id: "e1".into(),
-                course_id: Some("c1".into()),
-                title: "Lecture".into(),
-                kind: "class".into(),
-                day: 1,
-                start: "09:00".into(),
-                end: "09:50".into(),
-                room: None,
-                lesson_id: Some("l1".into()),
+            events: vec![event("e1", Some("c1"))],
+            holidays: vec![Holiday {
+                id: "h1".into(),
+                title: "Reading week".into(),
+                start_date: "2026-10-12".into(),
+                end_date: "2026-10-16".into(),
+                kind: "break".into(),
+                ics_uid: None,
             }],
             deadlines: vec![Deadline {
                 id: "d1".into(),
@@ -965,6 +1485,60 @@ pub(crate) mod tests {
                 due: "2026-10-01T09:00:00.000Z".into(),
                 done: false,
             }],
+            resources: vec![resource("r1")],
+            collections: vec![Collection {
+                id: "col1".into(),
+                name: "Readings".into(),
+                position: 0,
+            }],
+            ..Default::default()
+        }
+    }
+
+    pub fn resource(id: &str) -> Resource {
+        Resource {
+            id: id.into(),
+            title: "A programmable dual-RNA-guided DNA endonuclease".into(),
+            kind: "article".into(),
+            course_id: Some("c1".into()),
+            blob: None,
+            original_name: None,
+            url: None,
+            doi: Some("10.1126/science.1225829".into()),
+            citation: Some(serde_json::json!({
+                "type": "article-journal",
+                "title": "A programmable dual-RNA-guided DNA endonuclease",
+                "author": [{"family": "Jinek", "given": "Martin"}, {"family": "Doudna", "given": "Jennifer A."}],
+                "container-title": "Science",
+                "issued": {"date-parts": [[2012]]}
+            })),
+            notes: "Key CRISPR paper".into(),
+            tags: vec!["CRISPR".into(), "genome editing".into()],
+            collection_ids: vec!["col1".into()],
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    pub fn event(id: &str, course: Option<&str>) -> CalendarEvent {
+        CalendarEvent {
+            id: id.into(),
+            course_id: course.map(Into::into),
+            title: "Lecture".into(),
+            kind: "class".into(),
+            start_date: "2026-08-31".into(),
+            end_date: "2026-08-31".into(),
+            start_time: Some("09:00".into()),
+            end_time: Some("09:50".into()),
+            rrule: Some("FREQ=WEEKLY;UNTIL=20261218".into()),
+            exdates: vec!["2026-09-14".into()],
+            skip_holidays: true,
+            location: "SCI 204".into(),
+            notes: String::new(),
+            series_id: None,
+            recurrence_date: None,
+            ics_uid: None,
+            updated_at: String::new(),
         }
     }
 
@@ -1002,6 +1576,14 @@ pub(crate) mod tests {
                 introduction: "Hook".into(),
                 ..Default::default()
             },
+            resources: if id == "l1" {
+                vec![LessonResource {
+                    resource_id: "r1".into(),
+                    locator: "p. 817".into(),
+                }]
+            } else {
+                Vec::new()
+            },
             updated_at: String::new(),
         }
     }
@@ -1012,6 +1594,13 @@ pub(crate) mod tests {
         }
         for l in &mut d.lessons {
             l.updated_at.clear();
+        }
+        for e in &mut d.events {
+            e.updated_at.clear();
+        }
+        for r in &mut d.resources {
+            r.created_at.clear();
+            r.updated_at.clear();
         }
         d
     }
@@ -1193,6 +1782,251 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn years_and_terms_can_be_edited_and_added() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        let mut term = data.terms[0].clone();
+        term.name = "Autumn".into();
+        let spring = Term {
+            id: "t-new".into(),
+            year_id: term.year_id.clone(),
+            name: "Spring".into(),
+            start_date: "2027-01-11".into(),
+            end_date: "2027-05-14".into(),
+        };
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertTerm { term: spring },
+                Op::UpsertTerm { term: term.clone() },
+            ],
+        )
+        .unwrap();
+        let data = load_data(&conn).unwrap();
+        let names: Vec<_> = data.terms.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, vec!["Autumn", "Spring"]);
+
+        let mut bad = term.clone();
+        bad.end_date = "2020-01-01".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertTerm { term: bad }]).is_err());
+        let mut orphan = term;
+        orphan.id = "t-orphan".into();
+        orphan.year_id = "nope".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertTerm { term: orphan }]).is_err());
+        let mut year = data.years[0].clone();
+        year.name = " ".into();
+        assert!(apply_ops(&mut conn, &[Op::UpsertYear { year }]).is_err());
+    }
+
+    #[test]
+    fn calendar_events_and_holidays_round_trip() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(
+            data.events,
+            vec![{
+                let mut e = event("e1", Some("c1"));
+                e.updated_at = data.events[0].updated_at.clone();
+                e
+            }]
+        );
+        assert_eq!(data.holidays[0].kind, "break");
+
+        // Moving one occurrence: the series skips that date, a single event takes its place.
+        let mut series = data.events[0].clone();
+        series.exdates.push("2026-09-21".into());
+        let mut moved = event("e1-x", Some("c1"));
+        moved.rrule = None;
+        moved.exdates.clear();
+        moved.start_date = "2026-09-22".into();
+        moved.end_date = "2026-09-22".into();
+        moved.series_id = Some("e1".into());
+        moved.recurrence_date = Some("2026-09-21".into());
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertEvent { event: moved },
+                Op::UpsertEvent { event: series },
+            ],
+        )
+        .unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.events.len(), 2);
+        assert_eq!(data.events[0].exdates, vec!["2026-09-14", "2026-09-21"]);
+        assert_eq!(data.events[1].series_id.as_deref(), Some("e1"));
+    }
+
+    #[test]
+    fn resources_keep_tags_collections_and_lesson_references() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        let r = &data.resources[0];
+        assert_eq!(r.tags, vec!["CRISPR", "genome editing"]);
+        assert_eq!(r.collection_ids, vec!["col1"]);
+        assert_eq!(data.lessons[0].resources[0].locator, "p. 817");
+
+        // Tags are matched by name whatever the case, and unused ones disappear.
+        let mut r2 = resource("r2");
+        r2.tags = vec!["crispr".into()];
+        r2.doi = Some("https://doi.org/10.1038/171737A0".into());
+        let mut r1 = r.clone();
+        r1.tags = vec!["CRISPR".into()];
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertResource { resource: r2 },
+                Op::UpsertResource { resource: r1 },
+            ],
+        )
+        .unwrap();
+        let tags: Vec<String> = conn
+            .prepare("SELECT name FROM tags")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tags, vec!["CRISPR"]);
+        let data = load_data(&conn).unwrap();
+        let r2 = data.resources.iter().find(|r| r.id == "r2").unwrap();
+        assert_eq!(
+            r2.doi.as_deref(),
+            Some("10.1038/171737a0"),
+            "DOIs are normalised"
+        );
+        assert_eq!(r2.tags, vec!["CRISPR"]);
+
+        // Deleting a collection keeps its resources.
+        apply_ops(&mut conn, &[Op::DeleteCollection { id: "col1".into() }]).unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.resources.len(), 2);
+        assert!(data.resources.iter().all(|r| r.collection_ids.is_empty()));
+
+        // Trashing a resource hides it but keeps the lesson's reference for the restore.
+        crate::trash::move_to_trash(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.resources.len(), 1);
+        assert_eq!(data.lessons[0].resources.len(), 1);
+        assert!(
+            crate::search::search(&conn, "endonuclease", 5)
+                .unwrap()
+                .iter()
+                .all(|h| h.id != "r1")
+        );
+        crate::trash::restore(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        assert!(
+            crate::search::search(&conn, "jinek", 5)
+                .unwrap()
+                .iter()
+                .any(|h| h.id == "r1")
+        );
+        // Deleted for good: the lesson loses the reference, and still saves while the
+        // window lists it.
+        let stale = load_data(&conn).unwrap().lessons[0].clone();
+        assert_eq!(stale.resources.len(), 1);
+        crate::trash::move_to_trash(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        crate::trash::delete_forever(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        assert!(load_data(&conn).unwrap().lessons[0].resources.is_empty());
+        apply_ops(&mut conn, &[Op::UpsertLesson { lesson: stale }]).unwrap();
+        assert!(load_data(&conn).unwrap().lessons[0].resources.is_empty());
+    }
+
+    #[test]
+    fn malformed_resources_are_refused() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        type Change = Box<dyn Fn(&mut Resource)>;
+        let cases: Vec<(&str, Change)> = vec![
+            ("title", Box::new(|r| r.title = "  ".into())),
+            ("kind", Box::new(|r| r.kind = "poster".into())),
+            (
+                "url",
+                Box::new(|r| r.url = Some("file:///etc/passwd".into())),
+            ),
+            ("doi", Box::new(|r| r.doi = Some("not a doi".into()))),
+            (
+                "citation",
+                Box::new(|r| r.citation = Some(serde_json::json!("text"))),
+            ),
+            (
+                "blob",
+                Box::new(|r| {
+                    r.blob = Some(BlobInfo {
+                        sha256: "0".repeat(64),
+                        size_bytes: 0,
+                        ext: String::new(),
+                        mime: String::new(),
+                        text_status: String::new(),
+                    })
+                }),
+            ),
+            (
+                "collection",
+                Box::new(|r| r.collection_ids = vec!["nope".into()]),
+            ),
+        ];
+        for (what, change) in cases {
+            let mut r = resource("r1");
+            change(&mut r);
+            assert!(
+                apply_ops(&mut conn, &[Op::UpsertResource { resource: r }]).is_err(),
+                "{what} should be refused"
+            );
+        }
+        assert_eq!(load_data(&conn).unwrap().resources[0].kind, "article");
+    }
+
+    #[test]
+    fn dois_are_recognised() {
+        assert_eq!(
+            normalize_doi("10.1126/science.1225829"),
+            Some("10.1126/science.1225829".into())
+        );
+        assert_eq!(
+            normalize_doi("https://doi.org/10.1016/J.CELL.2011.02.013."),
+            Some("10.1016/j.cell.2011.02.013".into())
+        );
+        assert_eq!(
+            normalize_doi("doi:10.1038/171737a0"),
+            Some("10.1038/171737a0".into())
+        );
+        assert_eq!(normalize_doi("10.1234"), None);
+        assert_eq!(normalize_doi("version 10.2/3 of the app"), None);
+        assert_eq!(normalize_doi("hello"), None);
+    }
+
+    #[test]
+    fn malformed_events_are_refused() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        type Change = Box<dyn Fn(&mut CalendarEvent)>;
+        let cases: Vec<(&str, Change)> = vec![
+            ("title", Box::new(|e| e.title = " ".into())),
+            ("date", Box::new(|e| e.start_date = "31/08/2026".into())),
+            ("time", Box::new(|e| e.start_time = Some("9am".into()))),
+            ("hour", Box::new(|e| e.end_time = Some("25:00".into()))),
+            (
+                "rrule",
+                Box::new(|e| e.rrule = Some("FREQ=WEEKLY'; DROP".into())),
+            ),
+            ("order", Box::new(|e| e.end_time = Some("08:00".into()))),
+            ("kind", Box::new(|e| e.kind = "party".into())),
+        ];
+        for (what, change) in cases {
+            let mut e = event("e1", Some("c1"));
+            change(&mut e);
+            assert!(
+                apply_ops(&mut conn, &[Op::UpsertEvent { event: e }]).is_err(),
+                "{what} should be refused"
+            );
+        }
+        assert_eq!(load_data(&conn).unwrap().events[0].title, "Lecture");
+    }
+
+    #[test]
     fn archive_and_deadline_flags_round_trip() {
         let (_d, mut conn) = open_temp();
         import(&mut conn, &sample(), false).unwrap();
@@ -1245,7 +2079,8 @@ pub(crate) mod tests {
             ["mine"]
         );
         assert_eq!(data.terms.len(), 1, "term still used by my course");
-        assert!(data.lessons.is_empty() && data.schedule.is_empty() && data.deadlines.is_empty());
+        assert!(data.lessons.is_empty() && data.events.is_empty() && data.deadlines.is_empty());
+        assert!(data.holidays.is_empty());
         assert!(
             load_snapshot(&conn, Health::default())
                 .unwrap()

@@ -22,6 +22,9 @@ pub enum AppError {
     Unavailable(String),
     #[error("changes cannot be saved because the database is read-only: {0}")]
     ReadOnly(String),
+    /// A network lookup could not reach the server (no connection, time-out).
+    #[error("{0}")]
+    Offline(String),
 }
 
 impl AppError {
@@ -35,6 +38,7 @@ impl AppError {
             AppError::NewerSchema { .. } => "newer_schema",
             AppError::Unavailable(_) => "unavailable",
             AppError::ReadOnly(_) => "read_only",
+            AppError::Offline(_) => "offline",
         }
     }
 }
@@ -46,6 +50,16 @@ impl Serialize for AppError {
         s.serialize_field("code", self.code())?;
         s.serialize_field("message", &self.to_string())?;
         s.end()
+    }
+}
+
+/// Writing or reading a zip file (backup archives).
+impl From<zip::result::ZipError> for AppError {
+    fn from(e: zip::result::ZipError) -> Self {
+        match e {
+            zip::result::ZipError::Io(io) => AppError::Io(io),
+            other => AppError::Validation(format!("zip file error: {other}")),
+        }
     }
 }
 

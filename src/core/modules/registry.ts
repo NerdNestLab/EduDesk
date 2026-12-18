@@ -15,9 +15,9 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "calendar", name: "Academic Calendar", shortName: "Calendar", icon: "CalendarDays", version: "0.1.0",
     description: "Academic years, terms, class schedules, exams, holidays and recurring events.",
-    category: "optional", group: "planning", phase: 2, status: "planned", dependencies: ["courses"],
-    permissions: ["db", "network"], dataOwned: ["academic_years", "terms", "calendar_events", "holidays"], enabledByDefault: true,
-    capabilities: ["Day, week, month, semester and year views", "Recurring events and drag-and-drop scheduling", "Colour-coded courses and holidays", "ICS export; optional Google / Outlook sync", "Automatic schedule generation with manual overrides"],
+    category: "optional", group: "planning", phase: 2, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["academic_years", "terms", "calendar_events", "holidays"], enabledByDefault: true,
+    capabilities: ["Day, week, month, semester and year views", "Repeating events with per-date changes; drag lessons and classes", "Colour-coded courses, holidays, breaks and deadlines", "ICS import and export (Google Calendar, Outlook, Apple Calendar)", "Later: two-way Google / Outlook sync and automatic schedules (Auto-Planner)"],
   },
   {
     id: "courses", name: "Courses & Curriculum", shortName: "Courses", icon: "GraduationCap", version: "0.1.0",
@@ -50,9 +50,15 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "library", name: "Resource Library", shortName: "Library", icon: "Library", version: "0.1.0",
     description: "Textbooks, papers, slides, media and links — with citation metadata like a reference manager.",
-    category: "optional", group: "teaching", phase: 2, status: "planned", dependencies: [],
-    permissions: ["db", "files", "network"], dataOwned: ["resources", "resource_tags", "citations", "collections"], enabledByDefault: true,
-    capabilities: ["Folders, tags, collections and full-text search", "Paste a DOI or URL to capture citation metadata", "Cite references inside lessons and presentations", "Duplicate detection and previews"],
+    category: "optional", group: "teaching", phase: 2, status: "preview", dependencies: [],
+    permissions: ["db", "files", "network"],
+    dataOwned: ["resources", "file_blobs", "tags", "resource_tags", "collections", "collection_items", "lesson_resources"], enabledByDefault: true,
+    capabilities: [
+      "Add files and whole folders; each file is stored once, duplicates are spotted",
+      "Courses, collections and tags; search titles, authors and the text inside PDFs, Word and PowerPoint files",
+      "Paste a DOI or web address to fill in the citation (looked up only when you ask)",
+      "APA 7 and MLA 9 references; cite resources in lessons with page numbers",
+    ],
   },
   {
     id: "students", name: "Students & Classroom", shortName: "Students", icon: "Users", version: "0.1.0",
@@ -142,9 +148,9 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "workspace", name: "Personal Workspace", shortName: "Workspace", icon: "StickyNote", version: "0.1.0",
     description: "Notes, research ideas, to-dos and checklists — linked to courses and lessons.",
-    category: "optional", group: "workspace", phase: 2, status: "planned", dependencies: [],
-    permissions: ["db"], dataOwned: ["notes", "todos", "checklists"], enabledByDefault: true,
-    capabilities: ["Notes with links to any course, lesson or document", "To-dos, reminders and checklists", "Drafts and archive"],
+    category: "optional", group: "workspace", phase: 2, status: "preview", dependencies: [],
+    permissions: ["db"], dataOwned: ["notes", "todos", "entity_links"], enabledByDefault: true,
+    capabilities: ["Notes linked to courses, units, lessons, readings, deadlines and events", "To-dos with due dates, also on each lesson and course", "Notes are searchable and go to the Trash"],
   },
   {
     id: "packages", name: "Course Packages", shortName: "Packages", icon: "PackageOpen", version: "0.1.0",
