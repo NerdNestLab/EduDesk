@@ -469,6 +469,18 @@ Decisions in `docs/adr/0008-assessments.md`. Nothing here refers to a student (s
 
 `ai_analyses.kind` is widened to `questions` and `rubric` (the table is rebuilt; rows are kept).
 
+## 3.3h Gradebook schema: `migrations/0011_gradebook.sql` (Milestone 9)
+
+Decisions in `docs/adr/0009-gradebook.md`. Scores are student records: `grade_scores` and `grade_rubric_scores` cascade from `students` (erasure) and from their column, and every table cascades from its course. Scores refer to the student, not to `enrollments`, so a student who leaves a course keeps their grades until erased. Nothing computed is stored except the points a rubric marking adds up to; averages and letters are worked out in Rust (`gradebook/compute.rs`) when the sheet is read or saved. All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `grade_settings` | PK `course_id`, `scale_json` (letter bands: label and minimum percent), `decimals` (0–2). No row: default A–F scale, one decimal |
+| `grade_categories` | `course_id`, `name`, `weight` (0–1000, relative), `drop_lowest` (0–20), `color`, `position` |
+| `grade_columns` | `course_id`, `category_id` (SET NULL), `assessment_id` (SET NULL; unique when set: one column per assessment), `rubric_id` (SET NULL), `title`, `short_title`, `max_points` (> 0, ≤ 10,000), `due_on`, `counts`, `extra_credit`, `position` |
+| `grade_scores` | PK (`column_id`, `student_id`), `points` (NULL when missing, excused or not entered), `status` ('' / missing / excused), `late`, `comment`, `updated_at`. WITHOUT ROWID; an empty cell has no row |
+| `grade_rubric_scores` | PK (`column_id`, `student_id`, `criterion_id`), `level_id`; criterion and level cascade from the rubric. WITHOUT ROWID |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

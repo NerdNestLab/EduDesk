@@ -8,6 +8,7 @@ mod db;
 mod error;
 mod export;
 mod extract;
+mod gradebook;
 mod library;
 mod models;
 mod repo;
@@ -16,6 +17,7 @@ mod state;
 mod students;
 mod trash;
 mod workspace;
+mod xlsx;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -321,6 +323,15 @@ pub fn run() {
             assessments::commands::assessment_version,
             assessments::commands::assessment_version_delete,
             assessments::commands::assessments_add_samples,
+            gradebook::commands::gradebook_get,
+            gradebook::commands::gradebook_save_setup,
+            gradebook::commands::gradebook_save_column,
+            gradebook::commands::gradebook_delete_column,
+            gradebook::commands::gradebook_move_column,
+            gradebook::commands::gradebook_save_scores,
+            gradebook::commands::gradebook_add_sample,
+            gradebook::commands::gradebook_averages,
+            gradebook::commands::gradebook_export,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

@@ -325,7 +325,7 @@ export function EraseDialog({ students, onClose, onErased }: { students: Student
           </ul>
         )}
         <p>
-          This removes {students.length === 1 ? "the student's" : "their"} details, enrolments, attendance marks, group places and participation
+          This removes {students.length === 1 ? "the student's" : "their"} details, enrolments, attendance marks, group places, participation and grades
           from this computer. It cannot be undone and they do not go to the Trash. To keep the history instead, use <strong>Mark as left</strong>.
         </p>
         <label className="flex items-start gap-2">

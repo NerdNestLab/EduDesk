@@ -957,7 +957,7 @@ pub fn delete_participation(conn: &mut Connection, id: &str) -> AppResult<()> {
 #[serde(rename_all = "camelCase")]
 pub struct EraseReport {
     pub students: usize,
-    /// Enrolments, group places, attendance marks and participation entries removed with them.
+    /// Enrolments, group places, attendance marks, participation entries and grades removed with them.
     pub records: usize,
     pub backups_cleaned: usize,
     /// Backups that could not be opened or changed (file name and reason).
@@ -975,7 +975,20 @@ fn record_count(conn: &Connection, ids: &[String]) -> AppResult<usize> {
         "group_members",
         "attendance_records",
         "participation",
+        "grade_scores",
+        "grade_rubric_scores",
     ] {
+        // Backups made before the gradebook (schema v11) have no grade tables.
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                [table],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            continue;
+        }
         let c: i64 = conn.query_row(
             &format!("SELECT count(*) FROM {table} WHERE student_id IN ({marks})"),
             params_from_iter(ids),

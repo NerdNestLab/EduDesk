@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type {
-  AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, ID, Lesson, LessonComponent,
+  AcademicYear, AppNotification, Chapter, Course, Deadline, ID, Lesson, LessonComponent,
   Objective, RecentDocument, Term, Unit, CalendarEvent, Holiday, Resource, Collection, BlobInfo, LessonTemplate, Note, Todo,
 } from "./types";
 import * as seed from "./seed";
@@ -37,8 +37,6 @@ export interface WorkspaceState {
   todos: Todo[];
   recentDocs: RecentDocument[];
   notifications: AppNotification[];
-  gradeCategories: GradeCategory[];
-  gradeRows: GradeRow[];
   /** Desktop: the removable sample workspace is present. */
   hasSampleData: boolean;
 
@@ -82,7 +80,6 @@ export interface WorkspaceState {
   addImportedRows: (rows: { units: Unit[]; lessons: Lesson[]; deadlines: Deadline[]; todos: Todo[] }) => void;
   markAllNotificationsRead: () => void;
   notify: (n: Omit<AppNotification, "id" | "at" | "read">) => void;
-  updateGrade: (rowId: ID, categoryId: ID, value: number | null) => void;
   /** Replace the workspace with what the database holds. */
   hydrate: (data: WorkspaceData, hasSampleData: boolean) => void;
   resetPreviewData: () => void;
@@ -90,10 +87,8 @@ export interface WorkspaceState {
 
 const stamp = () => new Date().toISOString();
 
-/** Grade sheets stay a preview (pseudonymous sample students) until the Assessments module. */
+/** Preview-only extras (the browser preview's recent documents and notifications). */
 const previewExtras = () => ({
-  gradeCategories: seed.seedGradeCategories,
-  gradeRows: seed.seedGradeRows,
   recentDocs: isDesktop ? [] : seed.seedRecentDocs,
   notifications: isDesktop ? [] : seed.seedNotifications,
 });
@@ -423,11 +418,6 @@ export const useWorkspace = create<WorkspaceState>()(
       notify: (n) =>
         set((s) => ({ notifications: [{ ...n, id: newId("n"), at: stamp(), read: false }, ...s.notifications].slice(0, 30) })),
 
-      updateGrade: (rowId, categoryId, value) =>
-        set((s) => ({
-          gradeRows: s.gradeRows.map((r) => (r.id === rowId ? { ...r, scores: { ...r.scores, [categoryId]: value } } : r)),
-        })),
-
       hydrate: (data, hasSampleData) => set({ ...data, hasSampleData }),
 
       resetPreviewData: () => set({ ...sampleWorkspace(), ...previewExtras() }),
@@ -436,7 +426,7 @@ export const useWorkspace = create<WorkspaceState>()(
       name: "edudesk.preview.workspace.v1",
       // The desktop app never keeps workspace data in the webview's storage.
       storage: createJSONStorage(() => (isDesktop ? noStorage : localStorage)),
-      version: 4,
+      version: 5,
       // Older previews lack the library or the workspace; the preview simply starts again from the sample.
       migrate: () => ({ ...sampleWorkspace(), ...previewExtras() }) as unknown as WorkspaceState,
       partialize: (s) => ({
@@ -444,7 +434,6 @@ export const useWorkspace = create<WorkspaceState>()(
         events: s.events, holidays: s.holidays, deadlines: s.deadlines, resources: s.resources, collections: s.collections,
         templates: s.templates, notes: s.notes, todos: s.todos,
         recentDocs: s.recentDocs, notifications: s.notifications,
-        gradeCategories: s.gradeCategories, gradeRows: s.gradeRows,
       }),
     },
   ),

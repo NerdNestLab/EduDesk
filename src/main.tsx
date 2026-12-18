@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { AppShell } from "./shell/AppShell";
@@ -29,8 +29,12 @@ function Root() {
   return <AppShell />;
 }
 
+// Development only: the grade grid benchmark (docs/09 §9.3.10). Not part of release builds.
+const GridBench = import.meta.env.DEV ? lazy(() => import("./modules/gradebook/GridBench").then((m) => ({ default: m.GridBench }))) : null;
+const bench = GridBench && location.hash === "#/__bench/grades";
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    {bench && GridBench ? <Suspense fallback={null}><GridBench /></Suspense> : <Root />}
   </StrictMode>,
 );

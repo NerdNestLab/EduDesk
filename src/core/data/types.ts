@@ -225,6 +225,3 @@ export interface RecentDocument { id: ID; title: string; kind: "docx" | "pptx" |
 
 export interface AppNotification { id: ID; title: string; body: string; at: string; read: boolean; tone: "info" | "warning" | "success" }
 
-/** Grade-sheet preview rows. Student names are pseudonymous sample data. */
-export interface GradeRow { id: ID; courseId: ID; student: string; scores: Record<string, number | null> }
-export interface GradeCategory { id: ID; courseId: ID; name: string; weight: number }

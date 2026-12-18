@@ -4,11 +4,13 @@ import {
   ArrowRight, CalendarCheck2, CheckCircle2, Circle, ClipboardList, Coffee, FileSpreadsheet, FileText, FileType2, MapPin,
   NotebookPen, Palmtree, PieChart as PieIcon, Presentation, Search, Sparkles, StickyNote, Target, Timer, Zap, FolderPlus, BookCopy,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip } from "recharts";
 import { Badge, Button, Card, EmptyState, Progress } from "@/components/ui";
 import { useMasterCourseId, useWorkspace } from "@/core/data/store";
 import { isDesktop } from "@/core/data/backend";
+import { gradebookApi, type CourseAverage } from "@/core/gradebook/api";
+import { useStudents } from "@/core/students/store";
 import type { DeadlineKind, LessonStatus, RecentDocument } from "@/core/data/types";
 import { daysFromToday, formatClock, minutesBetween, relativeDay, relativeTime } from "@/core/util/format";
 import { addDays, formatDay, localDay, localTime, minutesOf, startOfWeek } from "@/core/calendar/dates";
@@ -324,27 +326,24 @@ export function CoverageWidget() {
 }
 
 /* ---------------- Grading ---------------- */
+/** Class averages from the gradebook (desktop only; nothing while EduDesk is locked). */
+function useClassAverages(): CourseAverage[] {
+  const locked = useStudents((s) => s.lock.locked);
+  const [averages, setAverages] = useState<CourseAverage[]>([]);
+  useEffect(() => {
+    if (!isDesktop || locked) { setAverages([]); return; }
+    let live = true;
+    gradebookApi.averages().then((a) => { if (live) setAverages(a); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [locked]);
+  return averages;
+}
+
 export function GradingWidget() {
   const deadlines = useWorkspace(useShallow((s) => s.deadlines.filter((d) => d.kind === "grading" && !d.done)));
   const courses = useWorkspace((s) => s.courses);
-  const rows = useWorkspace((s) => s.gradeRows);
-  const cats = useWorkspace((s) => s.gradeCategories);
   const navigate = useUI((s) => s.navigate);
-
-  const avg = (courseId: string) => {
-    const cc = cats.filter((c) => c.courseId === courseId);
-    const rs = rows.filter((r) => r.courseId === courseId);
-    if (!rs.length) return null;
-    const totals = rs.map((r) => {
-      let w = 0, sum = 0;
-      for (const c of cc) {
-        const v = r.scores[c.id];
-        if (v != null) { sum += v * c.weight; w += c.weight; }
-      }
-      return w ? sum / w : 0;
-    });
-    return totals.reduce((a, b) => a + b, 0) / totals.length;
-  };
+  const averages = useClassAverages();
 
   return (
     <Card title="Grading" icon={ClipboardList} actions={<Badge tone="warning">{deadlines.length} to grade</Badge>}>
@@ -361,14 +360,13 @@ export function GradingWidget() {
         })}
       </ul>
       <div className="grid grid-cols-2 gap-2">
-        {[...new Set(cats.map((g) => g.courseId))].slice(0, 2).map((id) => {
-          const c = courses.find((x) => x.id === id);
-          const a = avg(id);
-          if (!c || a == null) return null;
+        {averages.slice(0, 2).map((a) => {
+          const c = courses.find((x) => x.id === a.courseId);
+          if (!c) return null;
           return (
-            <button key={id} onClick={() => navigate("courses", { courseId: id, tab: "grades" })} className="rounded-lg border border-line bg-surface-2/60 p-2.5 text-left hover:border-line-strong">
+            <button key={a.courseId} onClick={() => navigate("courses", { courseId: a.courseId, tab: "grades" })} className="rounded-lg border border-line bg-surface-2/60 p-2.5 text-left hover:border-line-strong">
               <div className="text-[11px] text-muted">{c.code} average</div>
-              <div className="text-lg font-semibold tabular-nums" style={{ color: c.color }}>{a.toFixed(1)}%</div>
+              <div className="text-lg font-semibold tabular-nums" style={{ color: c.color }}>{a.average.toFixed(1)}%</div>
             </button>
           );
         })}
