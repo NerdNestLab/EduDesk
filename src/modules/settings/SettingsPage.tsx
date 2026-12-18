@@ -1,21 +1,24 @@
 import clsx from "clsx";
 import {
-  Bot, Cpu, Database, Info, Keyboard, KeyRound, Monitor, Moon, Palette, Shield, Sun, UserRound, Workflow,
+  Bot, Check, ClipboardCopy, Cpu, Database, Info, Keyboard, KeyRound, Monitor, Moon, Palette, ScrollText, Shield, Sun, Trash2, UserRound, Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { Badge, Button, Card, inputClass, Kbd, Toggle } from "@/components/ui";
-import { isDesktop } from "@/core/data/backend";
+import { api, isDesktop, type DataInfo } from "@/core/data/backend";
 import { useUI, type TeachingLevel, type ThemePref } from "@/core/state/ui";
 import { DataSection } from "./DataSection";
+import { TrashSection } from "./TrashSection";
+import { diagnosticsText } from "./diagnostics";
 
-type Section = "appearance" | "ai" | "data" | "privacy" | "shortcuts" | "about";
+type Section = "appearance" | "ai" | "data" | "trash" | "privacy" | "shortcuts" | "about";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Palette }> = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "ai", label: "AI providers", icon: Bot },
   { id: "data", label: "Storage & backups", icon: Database },
+  { id: "trash", label: "Trash", icon: Trash2 },
   { id: "privacy", label: "Privacy", icon: Shield },
   { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
   { id: "about", label: "About", icon: Info },
@@ -49,6 +52,7 @@ export function SettingsPage() {
         {section === "appearance" && <Appearance />}
         {section === "ai" && <AIProviders />}
         {section === "data" && <DataSection />}
+        {section === "trash" && <TrashSection />}
         {section === "privacy" && <Privacy />}
         {section === "shortcuts" && <Shortcuts />}
         {section === "about" && <About />}
@@ -262,19 +266,80 @@ function Shortcuts() {
 }
 
 function About() {
+  const [info, setInfo] = useState<DataInfo | null>(null);
+  const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
+  const enabledModules = useUI((s) => s.enabledModules.length);
+  const theme = useUI((s) => s.theme);
+  useEffect(() => {
+    if (isDesktop) api.dataInfo().then(setInfo, () => setInfo(null));
+  }, []);
+
+  const copy = async () => {
+    if (!info) return;
+    try {
+      await navigator.clipboard.writeText(diagnosticsText(info, { enabledModules, theme }));
+      setCopied("ok");
+    } catch {
+      setCopied("failed");
+    }
+    setTimeout(() => setCopied(null), 2500);
+  };
+
+  const rows: Array<[string, string]> = info ? [
+    ["Version", info.appVersion],
+    ["Database schema", `v${info.schemaVersion}${info.createdWithVersion ? ` · created with ${info.createdWithVersion}` : ""}`],
+    ["SQLite", info.sqliteVersion],
+    ["Platform", `${info.os} · ${info.arch}`],
+    ["Database size", `${(info.dbSizeBytes / 1_048_576).toFixed(2)} MB`],
+    ["Contents", `${info.courses} courses · ${info.lessons} lessons · ${info.trashItems} in Trash`],
+    ["Status", info.readOnlyReason ? `Read-only: ${info.readOnlyReason}` : "Saving normally"],
+  ] : [];
+
   return (
-    <Card>
-      <div className="flex items-center gap-4">
-        <LogoMark size={64} />
-        <div>
-          <Wordmark className="text-2xl" />
-          <div className="text-[13px] text-muted">Version 0.1.0 · {isDesktop ? "Local database (Milestone 1)" : "Browser preview — not saved"}</div>
+    <>
+      <Card>
+        <div className="flex items-center gap-4">
+          <LogoMark size={64} />
+          <div>
+            <Wordmark className="text-2xl" />
+            <div className="text-[13px] text-muted">Version {info?.appVersion ?? "0.1.0"} · {isDesktop ? "Local database" : "Browser preview — not saved"}</div>
+          </div>
         </div>
-      </div>
-      <p className="mt-4 text-[13px] leading-relaxed text-muted">
-        A local-first, modular teaching management studio for K–12 teachers and university professors. Free and open-source under the MIT license.
-        AI providers may charge for their own API usage; local models are a free alternative.
-      </p>
-    </Card>
+        <p className="mt-4 text-[13px] leading-relaxed text-muted">
+          A local-first, modular teaching management studio for K–12 teachers and university professors. Free and open-source under the MIT license.
+          AI providers may charge for their own API usage; local models are a free alternative.
+        </p>
+      </Card>
+      {isDesktop && (
+        <Card
+          title="Diagnostics"
+          icon={Cpu}
+          actions={
+            <span className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" icon={ScrollText} onClick={() => void api.openFolder("logs")}>Show logs</Button>
+              <Button size="sm" icon={copied === "ok" ? Check : ClipboardCopy} disabled={!info} onClick={() => void copy()}>
+                {copied === "ok" ? "Copied" : copied === "failed" ? "Could not copy" : "Copy diagnostics"}
+              </Button>
+            </span>
+          }
+        >
+          {info ? (
+            <dl className="grid grid-cols-[160px_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+              {rows.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="text-fg">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-[13px] text-muted">Loading…</p>
+          )}
+          <p className="mt-3 text-[12px] text-subtle">
+            When reporting a problem, paste the copied diagnostics. They contain versions, platform and sizes only: no names, titles or folder paths.
+          </p>
+        </Card>
+      )}
+    </>
   );
 }

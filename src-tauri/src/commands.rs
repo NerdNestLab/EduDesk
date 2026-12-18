@@ -12,7 +12,9 @@ use crate::db::{self, SCHEMA_VERSION};
 use crate::error::{AppError, AppResult, invalid};
 use crate::models::*;
 use crate::repo::{self, ImportReport};
+use crate::search::{self, Hit};
 use crate::state::AppState;
+use crate::trash::{self, TrashItem};
 
 type St<'a> = State<'a, Arc<AppState>>;
 
@@ -113,6 +115,13 @@ pub struct DataInfo {
     db_size_bytes: u64,
     courses: i64,
     lessons: i64,
+    logs_dir: String,
+    os: &'static str,
+    arch: &'static str,
+    sqlite_version: &'static str,
+    created_with_version: Option<String>,
+    trash_items: usize,
+    read_only_reason: Option<String>,
 }
 
 fn size_with_wal(db: &Path) -> u64 {
@@ -123,6 +132,8 @@ fn size_with_wal(db: &Path) -> u64 {
 #[tauri::command]
 pub async fn data_info(state: St<'_>) -> AppResult<DataInfo> {
     let (courses, lessons) = state.with_conn(|c| repo::counts(c))?;
+    let created_with_version = state.with_conn(|c| repo::get_meta(c, "created_with_version"))?;
+    let trash_items = state.with_conn(|c| trash::list(c))?.len();
     let p = &state.paths;
     Ok(DataInfo {
         app_version: env!("CARGO_PKG_VERSION"),
@@ -133,6 +144,13 @@ pub async fn data_info(state: St<'_>) -> AppResult<DataInfo> {
         db_size_bytes: size_with_wal(&p.db_path),
         courses,
         lessons,
+        logs_dir: p.logs_dir.display().to_string(),
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        sqlite_version: rusqlite::version(),
+        created_with_version,
+        trash_items,
+        read_only_reason: state.health().read_only_reason,
     })
 }
 
@@ -166,9 +184,79 @@ pub async fn backup_delete(state: St<'_>, file: String) -> AppResult<()> {
 pub async fn backup_restore(state: St<'_>, file: String) -> AppResult<BackupInfo> {
     blocking(&state, move |st| {
         let (db_path, dir) = (st.paths.db_path.clone(), st.paths.backups_dir.clone());
-        st.replace_conn(|conn| backup::restore(conn, &db_path, &dir, &file))
+        let info = st.replace_conn(|conn| backup::restore(conn, &db_path, &dir, &file))?;
+        // The restored file may be older than the index format; rebuild it from its own content.
+        if let Err(e) = st.with_write(|c| search::rebuild(c)) {
+            log::warn!("search index not rebuilt after restore: {e}");
+        }
+        Ok(info)
     })
     .await
+}
+
+// ───────────────────────────── Trash ─────────────────────────────
+
+#[tauri::command]
+pub async fn trash_move(state: St<'_>, kind: String, id: String) -> AppResult<()> {
+    let kind = trash::Kind::parse(&kind)?;
+    state.with_write(|c| trash::move_to_trash(c, kind, &id))
+}
+
+#[tauri::command]
+pub async fn trash_list(state: St<'_>) -> AppResult<Vec<TrashItem>> {
+    state.with_conn(|c| trash::list(c))
+}
+
+#[tauri::command]
+pub async fn trash_restore(state: St<'_>, kind: String, id: String) -> AppResult<()> {
+    let kind = trash::Kind::parse(&kind)?;
+    state.with_write(|c| trash::restore(c, kind, &id))
+}
+
+/// Permanently delete one item from the Trash. A `pre_delete` backup is taken first.
+#[tauri::command]
+pub async fn trash_delete(state: St<'_>, kind: String, id: String) -> AppResult<()> {
+    let kind = trash::Kind::parse(&kind)?;
+    blocking(&state, move |st| {
+        st.with_write(|c| {
+            backup::create(
+                c,
+                &st.paths.backups_dir,
+                "pre_delete",
+                Some("Before deleting an item from the Trash".into()),
+            )?;
+            trash::delete_forever(c, kind, &id)
+        })
+    })
+    .await
+}
+
+/// Empty the Trash. A `pre_delete` backup is taken first.
+#[tauri::command]
+pub async fn trash_empty(state: St<'_>) -> AppResult<usize> {
+    blocking(&state, |st| {
+        st.with_write(|c| {
+            backup::create(
+                c,
+                &st.paths.backups_dir,
+                "pre_delete",
+                Some("Before emptying the Trash".into()),
+            )?;
+            trash::purge(c, None)
+        })
+    })
+    .await
+}
+
+// ───────────────────────────── Search ─────────────────────────────
+
+#[tauri::command]
+pub async fn search_content(
+    state: St<'_>,
+    query: String,
+    limit: Option<usize>,
+) -> AppResult<Vec<Hit>> {
+    state.with_conn(|c| search::search(c, &query, limit.unwrap_or(20).min(50)))
 }
 
 #[tauri::command]

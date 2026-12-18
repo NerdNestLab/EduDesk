@@ -6,6 +6,7 @@ import { useWorkspace } from "@/core/data/store";
 import { useSaveStatus } from "@/core/data/persist";
 import { PageErrorBoundary } from "./PageErrorBoundary";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { Toasts } from "./Toasts";
 import { getModule } from "@/core/modules/registry";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
@@ -59,6 +60,7 @@ export function AppShell() {
         </div>
       </div>
       <CommandPalette />
+      <Toasts />
       <RecoveryDialog />
     </div>
   );

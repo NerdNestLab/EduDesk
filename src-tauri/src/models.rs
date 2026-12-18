@@ -280,6 +280,18 @@ impl Op {
             Op::UpsertDeadline { deadline } => format!("deadline:{}", deadline.id),
         }
     }
+
+    /// The entity whose search-index row this op changes.
+    pub fn search_target(&self) -> (crate::search::Kind, &str) {
+        use crate::search::Kind;
+        match self {
+            Op::UpsertCourse { course } => (Kind::Course, &course.id),
+            Op::UpsertUnit { unit } => (Kind::Unit, &unit.id),
+            Op::UpsertChapter { chapter } => (Kind::Chapter, &chapter.id),
+            Op::UpsertLesson { lesson } => (Kind::Lesson, &lesson.id),
+            Op::UpsertDeadline { deadline } => (Kind::Deadline, &deadline.id),
+        }
+    }
 }
 
 /// An unsaved change journaled by the UI (crash recovery).

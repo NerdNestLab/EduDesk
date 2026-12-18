@@ -1,6 +1,9 @@
 import clsx from "clsx";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Minus, Plus, Timer, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, LayoutTemplate, Minus, Plus, Timer, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Dialog } from "@/components/Dialog";
 import { Button, Card, IconButton } from "@/components/ui";
+import { LESSON_TEMPLATES, templateComponents, type LessonTemplate } from "@/core/data/lessonTemplates";
 import type { ComponentKind, LessonComponent } from "@/core/data/types";
 import { newId } from "@/core/data/ids";
 
@@ -23,6 +26,7 @@ export function LessonTimeline({ components, duration, onChange }: {
   const total = components.reduce((a, b) => a + b.minutes, 0);
   const scale = Math.max(total, duration, 1);
   const over = total - duration;
+  const [picking, setPicking] = useState(false);
 
   const patch = (id: string, p: Partial<LessonComponent>) => onChange(components.map((c) => (c.id === id ? { ...c, ...p } : c)));
   const move = (i: number, dir: -1 | 1) => {
@@ -39,11 +43,14 @@ export function LessonTimeline({ components, duration, onChange }: {
       title="Lesson timeline"
       icon={Timer}
       actions={
-        over > 0 ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-warning"><AlertTriangle size={14} /> {over} min over the {duration}-min class</span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-success"><CheckCircle2 size={14} /> {total} of {duration} min planned{over < 0 ? ` · ${-over} min spare` : ""}</span>
-        )
+        <span className="flex items-center gap-2">
+          {over > 0 ? (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-warning"><AlertTriangle size={14} /> {over} min over the {duration}-min class</span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-success"><CheckCircle2 size={14} /> {total} of {duration} min planned{over < 0 ? ` · ${-over} min spare` : ""}</span>
+          )}
+          <Button size="sm" variant="ghost" icon={LayoutTemplate} onClick={() => setPicking(true)}>Templates</Button>
+        </span>
       }
     >
       {/* Bar */}
@@ -132,6 +139,75 @@ export function LessonTimeline({ components, duration, onChange }: {
           </Button>
         ))}
       </div>
+      {picking && (
+        <TemplatePicker
+          duration={duration}
+          hasParts={components.length > 0}
+          onClose={() => setPicking(false)}
+          onPick={(t) => { setPicking(false); onChange(templateComponents(t, duration)); }}
+        />
+      )}
     </Card>
+  );
+}
+
+function TemplatePicker({ duration, hasParts, onClose, onPick }: {
+  duration: number; hasParts: boolean; onClose: () => void; onPick: (t: LessonTemplate) => void;
+}) {
+  const [chosen, setChosen] = useState<LessonTemplate>(LESSON_TEMPLATES[0]!);
+  const preview = templateComponents(chosen, duration);
+  return (
+    <Dialog
+      title="Start from a lesson template"
+      onClose={onClose}
+      width={620}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" icon={LayoutTemplate} onClick={() => onPick(chosen)}>
+            {hasParts ? "Replace timeline" : "Use template"}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[220px_1fr]">
+        <ul className="space-y-1" role="listbox" aria-label="Templates">
+          {LESSON_TEMPLATES.map((t) => (
+            <li key={t.id}>
+              <button
+                role="option"
+                aria-selected={t.id === chosen.id}
+                onClick={() => setChosen(t)}
+                className={clsx("w-full rounded-lg px-3 py-2 text-left text-[13px]", t.id === chosen.id ? "bg-accent-soft font-medium text-fg" : "text-muted hover:bg-hover")}
+              >
+                {t.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <p className="mb-3 text-[13px] text-muted">{chosen.description}</p>
+          <div className="mb-3 flex h-8 overflow-hidden rounded-lg">
+            {preview.map((c) => (
+              <div key={c.id} className="border-r-2 border-surface last:border-r-0" title={`${c.title} · ${c.minutes} min`}
+                style={{ width: `${(c.minutes / duration) * 100}%`, background: KIND_META[c.kind].color }} />
+            ))}
+          </div>
+          <ol className="space-y-1 text-[13px]">
+            {preview.map((c) => (
+              <li key={c.id} className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: KIND_META[c.kind].color }} />
+                <span className="text-fg">{c.title}</span>
+                <span className="ml-auto tabular-nums text-subtle">{c.minutes} min</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-[12px] text-subtle">
+            Fitted to this lesson's {duration} minutes.
+            {hasParts ? " Your current timeline parts will be replaced; the lesson text, objectives and materials are kept. Undo (Ctrl Z) brings the old timeline back." : ""}
+          </p>
+        </div>
+      </div>
+    </Dialog>
   );
 }
