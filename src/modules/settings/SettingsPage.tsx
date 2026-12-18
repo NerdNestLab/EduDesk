@@ -12,6 +12,7 @@ import { AiSection } from "./AiSection";
 import { DataSection } from "./DataSection";
 import { TrashSection } from "./TrashSection";
 import { TransferSection } from "./TransferSection";
+import { StudentPrivacyCard } from "./StudentPrivacyCard";
 import { diagnosticsText } from "./diagnostics";
 
 type Section = "appearance" | "ai" | "data" | "transfer" | "trash" | "privacy" | "shortcuts" | "about";
@@ -57,7 +58,12 @@ export function SettingsPage() {
         {section === "data" && <DataSection />}
         {section === "transfer" && <TransferSection />}
         {section === "trash" && <TrashSection />}
-        {section === "privacy" && <Privacy />}
+        {section === "privacy" && (
+          <div className="space-y-4">
+            <StudentPrivacyCard />
+            <Privacy />
+          </div>
+        )}
         {section === "shortcuts" && <Shortcuts />}
         {section === "about" && <About />}
       </div>
@@ -172,8 +178,10 @@ function Appearance() {
 function Privacy() {
   const items = [
     ["Everything stays local", "Courses, lessons, files, students and grades are stored only on this computer."],
+    ["Student names stay out of exports", "Exported lessons, calendars and lists replace your students' names, numbers and e-mail addresses with “[student]” unless you choose otherwise. Class lists you export on purpose include only what you tick."],
+    ["Erasure means erasure", "Erasing a student removes every record about them, overwrites the freed space in the database, and can clean your backups too."],
     ["No account required", "EduDesk never needs sign-in for its core features."],
-    ["Student data is never sent to AI automatically", "Student names and records never go to AI providers on the internet. Names on your private list, e-mail addresses, phone numbers and ID numbers are replaced with placeholders before any request leaves this computer."],
+    ["Student data is never sent to AI automatically", "Student names and records never go to AI providers on the internet. The names and numbers of your students, names on your private list, e-mail addresses, phone numbers and ID numbers are replaced with placeholders before any request leaves this computer."],
     ["You see what is sent", "Before the first request of each kind (or every request, if you prefer), EduDesk shows exactly what will be sent and what was left out."],
     ["You approve AI changes", "AI suggestions are labelled and only enter a lesson when you insert them; replacing your text asks first. Keys stay in your operating system's keychain."],
     ["No AI log of your words", "The usage log keeps counts, costs and timings, never your prompts or the replies."],

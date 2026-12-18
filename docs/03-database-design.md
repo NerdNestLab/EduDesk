@@ -434,6 +434,22 @@ Decisions in `docs/adr/0006-ai-modules.md`.
 | `resources.page_offset` | printed number of the file's first page minus one, set by the teacher; NULL means "from the citation's page range, else 0" |
 | `ai_analyses` | `kind` (paper / textbook / review), `run_id`, `resource_id`, `lesson_id`, `course_id`, `title`, `options_json` (page range, mode, source label), `content_json` (the parsed reply with its checks), `status` (ready / applied / discarded), `created_at`, `updated_at`; indexed by resource, lesson and course |
 
+## 3.3f Students schema: `migrations/0009_students.sql` (Milestone 7)
+
+Decisions in `docs/adr/0007-students-privacy.md`. All tables are STRICT; every foreign key to `students` and `courses` is ON DELETE CASCADE, so erasing a student or deleting a course leaves nothing behind.
+
+| Table | Key columns |
+|---|---|
+| `students` | `given_name` (required), `family_name`, `preferred_name`, `pronouns`, `student_number` (unique, case-insensitive, when not empty), `email`, `guardian_name`, `guardian_contact`, `notes`, `support_notes` (sensitive), `status` (active / left), `left_on`, `is_sample`, timestamps |
+| `enrollments` | PK (`student_id`, `course_id`), `enrolled_on`, `left_on` (set when a student leaves a course; history kept) |
+| `student_groups` | `course_id`, `set_name` (a named grouping), `name`, `position` |
+| `group_members` | PK (`group_id`, `student_id`); a student is in one group per grouping (checked on save) |
+| `attendance_sessions` | `course_id`, `date`, `title`; UNIQUE (`course_id`, `date`, `title`) |
+| `attendance_records` | PK (`session_id`, `student_id`), `status` (present / absent / late / excused), `minutes_late` (late only), `note` |
+| `participation` | `student_id`, `course_id`, `date`, `kind` (contribution / question / helped / presented / other), `points` (−5 to 5), `note` |
+
+The privacy lock is a JSON value in `app_meta` key `privacy_lock`: Argon2id hashes of the passphrase and of the recovery code, and the idle minutes. The retention period is the setting `students.retentionYears`.
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

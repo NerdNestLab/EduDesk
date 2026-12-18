@@ -35,6 +35,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0008_ai_modules",
         include_str!("../migrations/0008_ai_modules.sql"),
     ),
+    (
+        "0009_students",
+        include_str!("../migrations/0009_students.sql"),
+    ),
 ];
 
 /// Schema version this build understands.

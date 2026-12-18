@@ -62,10 +62,10 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "students", name: "Students & Classroom", shortName: "Students", icon: "Users", version: "0.1.0",
-    description: "Rosters, attendance, groups, participation and observations — kept private and local.",
-    category: "optional", group: "teaching", phase: 4, status: "planned", dependencies: ["courses"],
-    permissions: ["db", "student-records"], dataOwned: ["students", "enrollments", "attendance", "groups", "observations"], enabledByDefault: false,
-    capabilities: ["CSV / Excel roster import", "Attendance and participation tracking", "Random groups and group rotation", "Retention and deletion controls"],
+    description: "Class lists, attendance, groups and participation — kept on this computer, out of AI requests and exports.",
+    category: "optional", group: "teaching", phase: 4, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "student-records"], dataOwned: ["students", "enrollments", "attendance_sessions", "attendance_records", "student_groups", "participation"], enabledByDefault: false,
+    capabilities: ["Class list import from CSV, Excel or OpenDocument, with a preview", "Attendance registers and participation in every course", "Random groups you can adjust and keep", "Optional passphrase lock, retention reminders and erasure that reaches backups"],
   },
   {
     id: "assessments", name: "Assessments & Grading", shortName: "Grading", icon: "ClipboardCheck", version: "0.1.0",

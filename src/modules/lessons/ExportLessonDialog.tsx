@@ -32,6 +32,8 @@ export function ExportLessonDialog({ lesson, onClose }: { lesson: Lesson; onClos
   const resources = useWorkspace((s) => s.resources);
   const [o, setO] = useState(remembered);
   const [busy, setBusy] = useState(false);
+  // Off only by choice, for this one export: lessons can mention students by name.
+  const [hideStudents, setHideStudents] = useState(true);
   const set = (patch: Partial<typeof o>) => setO((x) => ({ ...x, ...patch }));
   const filled = SECTION_TITLES.filter((s) => lesson.sections[s.key]?.trim());
   const toggleSection = (k: keyof LessonSections) =>
@@ -43,7 +45,7 @@ export function ExportLessonDialog({ lesson, onClose }: { lesson: Lesson; onClos
       localStorage.setItem(KEY, JSON.stringify(o));
       const doc = lessonDocument(lesson, { course, unitTitle: unit?.title, resources }, o);
       const name = safeFileName([course?.code, lesson.title || "Lesson"].filter(Boolean).join(" "), o.format);
-      const saved = await api.exportDocument(doc, o.format, name);
+      const saved = await api.exportDocument(doc, o.format, name, hideStudents);
       if (saved) {
         onClose();
         showToast({ message: `Saved ${saved.name}.`, action: { label: "Open", run: () => void api.openExported(saved.path).catch((e) => showToast({ message: errorMessage(e) })) } });
@@ -104,6 +106,13 @@ export function ExportLessonDialog({ lesson, onClose }: { lesson: Lesson; onClos
             <p className="mt-1.5 text-[11.5px] text-subtle"><FileText size={11} className="mr-1 inline" />Empty sections are left out.</p>
           )}
         </Field>
+        {isDesktop && (
+          <Field label="Privacy">
+            <Check checked={hideStudents} onChange={() => setHideStudents(!hideStudents)}>
+              Hide student names, numbers and e-mails (replaced with “[student]”)
+            </Check>
+          </Field>
+        )}
         {o.references && lesson.resources.length > 0 && (
           <Field label="Citation style">
             <Choice label="Citation style" value={o.style} onChange={(style) => set({ style })} options={CITE_STYLES.map((s) => ({ id: s.id, label: s.label }))} />

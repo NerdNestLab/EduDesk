@@ -1351,6 +1351,7 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
         n += tx.execute("DELETE FROM resources WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM notes WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM todos WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM students WHERE is_sample = 1", [])?;
         tx.execute(
             "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
             [],

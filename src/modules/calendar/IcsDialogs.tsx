@@ -36,7 +36,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       if (isDesktop) {
-        const saved = await api.saveTextFile(fileName, "iCalendar", "ics", text);
+        const saved = await api.saveTextFile(fileName, "iCalendar", "ics", text, true);
         if (!saved) return; // cancelled
         showToast({ message: `Saved ${total} items to “${saved}”.` });
       } else {

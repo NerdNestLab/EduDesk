@@ -60,6 +60,9 @@ interface UIState {
   teacherName: string;
   /** Chosen at first run; tunes suggestions such as module presets. */
   teachingLevel: TeachingLevel | null;
+  /** Years after leaving when a student's records are due for erasure; null = no limit. */
+  retentionYears: number | null;
+  setRetentionYears: (y: number | null) => void;
 
   setProfile: (p: { teacherName?: string; teachingLevel?: TeachingLevel | null }) => void;
   setBackupIntervalHours: (h: number) => void;
@@ -104,8 +107,10 @@ export const useUI = create<UIState>()(
       backupIntervalHours: 6,
       teacherName: "",
       teachingLevel: null,
+      retentionYears: null,
 
       setProfile: (p) => set(p),
+      setRetentionYears: (retentionYears) => set({ retentionYears }),
       setBackupIntervalHours: (backupIntervalHours) => set({ backupIntervalHours }),
       setTheme: (theme) => set({ theme }),
       setDensity: (density) => set({ density }),

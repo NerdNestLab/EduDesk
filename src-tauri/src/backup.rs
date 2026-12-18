@@ -169,6 +169,18 @@ pub fn set_pinned(dir: &Path, file: &str, pinned: bool) -> AppResult<BackupInfo>
     Ok(info)
 }
 
+/// Record a backup's new size and checksum after it was changed on purpose (student erasure),
+/// so it still passes the check before a restore.
+pub fn refresh_checksum(dir: &Path, file: &str) -> AppResult<BackupInfo> {
+    let path = resolve(dir, file)?;
+    let mut info: BackupInfo = serde_json::from_slice(&fs::read(sidecar(&path))?)?;
+    info.file = file.into();
+    info.size_bytes = fs::metadata(&path)?.len();
+    info.sha256 = sha256_file(&path)?;
+    write_sidecar(&path, &info)?;
+    Ok(info)
+}
+
 pub fn delete(dir: &Path, file: &str) -> AppResult<()> {
     let path = resolve(dir, file)?;
     fs::remove_file(&path)?;

@@ -6,9 +6,17 @@ export function startOfDay(d: Date): Date {
   return x;
 }
 
+/**
+ * A date or date-time. A bare date ("2026-12-18") is that day in local time; `new Date()` alone
+ * would read it as midnight UTC, which west of Greenwich is still the day before.
+ */
+export function parseIso(iso: string): Date {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
+}
+
 /** Whole calendar days from today to `iso` (negative = past). */
 export function daysFromToday(iso: string): number {
-  return Math.round((startOfDay(new Date(iso)).getTime() - startOfDay(new Date()).getTime()) / DAY);
+  return Math.round((startOfDay(parseIso(iso)).getTime() - startOfDay(new Date()).getTime()) / DAY);
 }
 
 export function relativeDay(iso: string): string {
@@ -16,8 +24,8 @@ export function relativeDay(iso: string): string {
   if (d === 0) return "Today";
   if (d === 1) return "Tomorrow";
   if (d === -1) return "Yesterday";
-  if (d > 1 && d < 7) return new Date(iso).toLocaleDateString(undefined, { weekday: "long" });
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (d > 1 && d < 7) return parseIso(iso).toLocaleDateString(undefined, { weekday: "long" });
+  return parseIso(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 export function relativeTime(iso: string): string {
@@ -32,7 +40,7 @@ export function relativeTime(iso: string): string {
 
 export function formatDate(iso: string | null, opts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" }): string {
   if (!iso) return "Unscheduled";
-  return new Date(iso).toLocaleDateString(undefined, opts);
+  return parseIso(iso).toLocaleDateString(undefined, opts);
 }
 
 export function minutesBetween(start: string, end: string): number {

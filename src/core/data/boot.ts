@@ -7,6 +7,7 @@ import { newId } from "./ids";
 import { byDependency, flush, setFailureHandler, setReadOnly, track } from "./persist";
 import { labelledSampleWorkspace, useWorkspace } from "./store";
 import { listenForTextIndexing } from "@/core/library/textIndex";
+import { useStudents } from "@/core/students/store";
 
 /**
  * Start-up for the desktop app: open the workspace from SQLite, fill the stores, and from then
@@ -24,6 +25,7 @@ const SETTING_KEYS = {
   backupIntervalHours: "backup.intervalHours",
   teacherName: "profile.name",
   teachingLevel: "profile.level",
+  retentionYears: "students.retentionYears",
 } as const;
 type SettingField = keyof typeof SETTING_KEYS;
 
@@ -66,6 +68,8 @@ function applySnapshot(snap: Snapshot) {
     const name = get<string>("teacherName");
     patch.teacherName = typeof name === "string" ? name : "";
     patch.teachingLevel = get<TeachingLevel | null>("teachingLevel") ?? null;
+    const years = get<number | null>("retentionYears");
+    patch.retentionYears = typeof years === "number" && years > 0 ? years : null;
 
     if (modules.length) {
       const known = new Set(MODULES.map((m) => m.id));
@@ -190,6 +194,8 @@ async function start(): Promise<BootResult> {
   if (!isDesktop) return { ok: true, firstRun: false };
   try {
     const snap = await api.load();
+    // Before the first paint, so a locked EduDesk never shows the workspace for a moment.
+    await useStudents.getState().refreshLock().catch(() => undefined);
     // First run (nothing stored yet) → the setup screen; it calls completeSetup().
     const firstRun = !snap.initialized && !snap.health.readOnlyReason;
     applySnapshot(snap);

@@ -12,6 +12,7 @@ mod models;
 mod repo;
 mod search;
 mod state;
+mod students;
 mod trash;
 mod workspace;
 
@@ -207,6 +208,13 @@ pub fn run() {
         )
         .setup(|app| {
             let st = Arc::new(open_state(app.handle())?);
+            // With a privacy lock set, student records stay closed until the passphrase is given.
+            if st
+                .with_conn(|c| students::lock::enabled(c))
+                .unwrap_or(false)
+            {
+                st.locked.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
             // The web view may show stored library files (images, PDFs, media), and nothing else.
             let files = library::files_dir(&st.paths.data_dir);
             std::fs::create_dir_all(&files)?;
@@ -278,6 +286,31 @@ pub fn run() {
             commands::open_url,
             commands::export_document,
             commands::export_open,
+            students::commands::lock_status,
+            students::commands::lock_enable,
+            students::commands::lock_disable,
+            students::commands::lock_set_idle,
+            students::commands::lock_now,
+            students::commands::lock_unlock,
+            students::commands::students_list,
+            students::commands::student_save,
+            students::commands::students_enroll,
+            students::commands::students_unenroll,
+            students::commands::students_import,
+            students::commands::students_erase,
+            students::commands::student_mentions,
+            students::commands::students_add_samples,
+            students::commands::groups_list,
+            students::commands::groups_save_set,
+            students::commands::attendance_sessions,
+            students::commands::attendance_get,
+            students::commands::attendance_save,
+            students::commands::attendance_delete,
+            students::commands::attendance_summary,
+            students::commands::participation_list,
+            students::commands::participation_add,
+            students::commands::participation_delete,
+            students::commands::spreadsheet_open,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");
