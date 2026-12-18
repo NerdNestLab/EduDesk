@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
-  AcademicYear, Chapter, Course, Deadline, Lesson, ScheduleEvent, Term, Unit,
+  AcademicYear, CalendarEvent, Chapter, Course, Deadline, Holiday, Lesson, Term, Unit,
 } from "./types";
 import type { FavoriteItem, RecentItem } from "@/core/state/ui";
 
@@ -18,7 +18,8 @@ export interface WorkspaceData {
   units: Unit[];
   chapters: Chapter[];
   lessons: Lesson[];
-  schedule: ScheduleEvent[];
+  events: CalendarEvent[];
+  holidays: Holiday[];
   deadlines: Deadline[];
 }
 
@@ -46,11 +47,41 @@ export interface Health {
 }
 
 export type Op =
+  | { op: "upsertYear"; year: AcademicYear }
+  | { op: "upsertTerm"; term: Term }
   | { op: "upsertCourse"; course: Course }
   | { op: "upsertUnit"; unit: Unit }
   | { op: "upsertChapter"; chapter: Chapter }
   | { op: "upsertLesson"; lesson: Lesson }
-  | { op: "upsertDeadline"; deadline: Deadline };
+  | { op: "upsertDeadline"; deadline: Deadline }
+  | { op: "upsertEvent"; event: CalendarEvent }
+  | { op: "upsertHoliday"; holiday: Holiday };
+
+export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday";
+
+export interface TrashItem {
+  kind: TrashKind;
+  id: string;
+  title: string;
+  /** The course it belongs to (units, chapters, lessons, deadlines). */
+  course: string | null;
+  color: string | null;
+  /** Units, chapters and lessons trashed together with it. */
+  contains: number;
+  deletedAt: string;
+}
+
+/** Kinds the full-text index covers (calendar entries are found in the Calendar instead). */
+export type SearchKind = Exclude<TrashKind, "event" | "holiday">;
+
+export interface SearchHit {
+  kind: SearchKind;
+  id: string;
+  courseId: string | null;
+  title: string;
+  /** Matching text; matches are wrapped in \u0002 … \u0003. */
+  snippet: string;
+}
 
 export interface BackupInfo {
   file: string;
@@ -75,6 +106,13 @@ export interface DataInfo {
   dbSizeBytes: number;
   courses: number;
   lessons: number;
+  logsDir: string;
+  os: string;
+  arch: string;
+  sqliteVersion: string;
+  createdWithVersion: string | null;
+  trashItems: number;
+  readOnlyReason: string | null;
 }
 
 /** Error shape returned by every command. */
@@ -92,6 +130,12 @@ export const api = {
     invoke<{ courses: number; lessons: number; skipped: number }>("workspace_import", { data, sample }),
   markInitialized: () => invoke<void>("workspace_mark_initialized"),
   removeSample: () => invoke<number>("sample_remove"),
+  trash: (kind: TrashKind, id: string) => invoke<void>("trash_move", { kind, id }),
+  trashList: () => invoke<TrashItem[]>("trash_list"),
+  trashRestore: (kind: TrashKind, id: string) => invoke<void>("trash_restore", { kind, id }),
+  trashDelete: (kind: TrashKind, id: string) => invoke<void>("trash_delete", { kind, id }),
+  trashEmpty: () => invoke<number>("trash_empty"),
+  search: (query: string, limit?: number) => invoke<SearchHit[]>("search_content", { query, limit: limit ?? null }),
   saveDrafts: (drafts: Draft[]) => invoke<void>("drafts_save", { drafts }),
   clearDrafts: () => invoke<number>("drafts_clear"),
   setSetting: (key: string, value: unknown) => invoke<void>("settings_set", { key, value }),
@@ -104,4 +148,10 @@ export const api = {
   deleteBackup: (file: string) => invoke<void>("backup_delete", { file }),
   restoreBackup: (file: string) => invoke<BackupInfo>("backup_restore", { file }),
   openFolder: (which: "data" | "backups" | "logs") => invoke<void>("open_folder", { which }),
+  /** Ask for a file to read; null when the user cancels. */
+  openTextFile: (filterName: string, extension: string) =>
+    invoke<{ name: string; contents: string } | null>("file_open_text", { filterName, extension }),
+  /** Ask where to save, then write; returns the file name, or null when the user cancels. */
+  saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string) =>
+    invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents }),
 };

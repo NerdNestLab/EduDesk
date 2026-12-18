@@ -101,7 +101,33 @@ Deliberate simplifications (revisit when they start to hurt):
 - **1.8 Onboarding.** First run shows a four-step setup (teaching level and optional name → module preset with dependencies added → school year with semesters / terms / quarters / none and editable dates → sample courses or empty workspace) instead of importing the sample automatically. The sample year and terms are labelled "(sample)". `workspace_import` no longer marks the workspace initialised; only the end of setup does, so a setup that fails part-way runs again. Profile (name, level) is editable in Settings → Appearance. `EDUDESK_DATA_DIR` can point the app at another data folder (portable use, testing).
 - **1.9 CI.** `.github/workflows/ci.yml`: frontend job (`tsc`, vitest, build) and a Windows/macOS/Ubuntu Rust job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`), plus unsigned installers for `main`. Locally: 19 Rust tests, 6 vitest tests, clippy clean. Not yet run on GitHub (the project is not in a repository yet); Playwright and WebdriverIO smoke tests are still to come.
 
-Not yet: Trash/delete operations, moving the data folder (`location.json`), desktop smoke tests in CI.
+Not yet: moving the data folder (`location.json`), desktop smoke tests in CI.
+
+### 9.3.2 Milestone 1.5 Hardening status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0001-trash-search-templates.md`):
+- **Migration 0003** (`0003_trash_search.sql`): `deadlines.deleted_at`, partial indexes for the Trash, FTS5 `search_index`. Upgrades from v1 and v2 are tested (`every_older_version_upgrades_cleanly`, `milestone_1_data_survives_the_upgrade`). The real M1 workspace was upgraded v2 → v3 with its `pre_migration` backup, keeping 6 courses and 17 lessons.
+- **Trash** (`src-tauri/src/trash.rs`, `src/core/data/trash.ts`, Settings → Trash): move, list, restore, delete permanently, empty, 30-day expiry at start-up. Backups are taken before every hard delete. Undo toast (`src/shell/Toasts.tsx`).
+- **Content search** (`src-tauri/src/search.rs`): the command palette queries the index, with highlighted snippets.
+- **Built-in lesson templates** (`src/core/data/lessonTemplates.ts`): seven structures, picker in the lesson timeline.
+- **About → Diagnostics**, with copyable diagnostics that contain no paths or names.
+- Tests: 30 Rust, 19 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: search, template + undo, trash and restore of a lesson and of a whole course, delete confirmation, diagnostics.
+
+Still open from the roadmap's M1.5 line: installers built and downloaded from CI (the bundle job runs on `main` and is not yet confirmed), Trash actions for deadlines in the UI (the backend supports them; the deadline editor comes with the Calendar in M2).
+
+### 9.3.3 Milestone 2 Calendar status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0002-calendar.md`):
+- **Migration 0004** (`0004_calendar.sql`): `calendar_events` (optional RRULE, `exdates`, `skip_holidays`, moved occurrences via `series_id` / `recurrence_date`, `ics_uid`) and `holidays`; weekly slots converted to weekly events for their term, `schedule_slots` dropped. Tested from v3 (`weekly_slots_become_weekly_events_for_their_term`) and on a copy of the real workspace (12 slots → 12 events, `pre_migration` backup taken).
+- **Calendar logic** in `src/core/calendar/`: dates, recurrence expansion with holidays and exceptions, series edits (this / following / all), agenda (events + scheduled lessons), ICS parse / write / import plan. 32 unit tests, including the ICS round trip and Google-style files.
+- **Calendar page** (`src/modules/calendar/`): day, week, month, semester, year views; event, deadline, terms and holidays dialogs; lessons panel with drag and drop; ICS import and export through native file dialogs (`file_open_text`, `file_save_text`).
+- **Dashboard** reads the calendar: lessons scheduled on the calendar show under *Today's classes* and *This week*.
+- Trash covers events (a series takes its moved occurrences) and holidays. Years and terms can be saved (`UpsertYear`, `UpsertTerm`).
+- Tests: 36 Rust, 51 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: upgrade, Dashboard, week view, real mouse drag of a lesson onto a class (saved with the class time), export of 31 items to .ics, re-import of the same file (0 added, 31 recognised), import of a Google-style file (time zone converted, cancelled date skipped, all-day event as holiday).
+
+Exit criteria (docs/08): lessons scheduled on the calendar show on the Dashboard ✔; ICS round trip works ✔.
+
+Not in this milestone: two-way Google / Outlook sync, automatic schedules (Auto-Planner, phase 5), deleting academic years and terms (courses point at them; needs a decision on what happens to their courses).
 
 ## 9.4 Risks and open decisions
 

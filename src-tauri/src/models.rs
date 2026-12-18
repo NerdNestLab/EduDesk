@@ -169,18 +169,52 @@ pub struct Lesson {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScheduleEvent {
+pub struct CalendarEvent {
     pub id: String,
     pub course_id: Option<String>,
     pub title: String,
     pub kind: String,
-    pub day: i64,
-    pub start: String,
-    pub end: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub room: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lesson_id: Option<String>,
+    /// `YYYY-MM-DD` of the first occurrence.
+    pub start_date: String,
+    pub end_date: String,
+    /// `HH:MM` local time; `None` for all-day events.
+    pub start_time: Option<String>,
+    pub end_time: Option<String>,
+    /// RFC 5545 RRULE value (subset the UI understands); `None` = happens once.
+    pub rrule: Option<String>,
+    #[serde(default)]
+    pub exdates: Vec<String>,
+    #[serde(default = "yes")]
+    pub skip_holidays: bool,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub series_id: Option<String>,
+    #[serde(default)]
+    pub recurrence_date: Option<String>,
+    #[serde(default)]
+    pub ics_uid: Option<String>,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Holiday {
+    pub id: String,
+    pub title: String,
+    pub start_date: String,
+    pub end_date: String,
+    /// `holiday`, `break` or `no-classes`.
+    pub kind: String,
+    #[serde(default)]
+    pub ics_uid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -234,7 +268,8 @@ pub struct WorkspaceData {
     pub units: Vec<Unit>,
     pub chapters: Vec<Chapter>,
     pub lessons: Vec<Lesson>,
-    pub schedule: Vec<ScheduleEvent>,
+    pub events: Vec<CalendarEvent>,
+    pub holidays: Vec<Holiday>,
     pub deadlines: Vec<Deadline>,
 }
 
@@ -262,23 +297,47 @@ pub struct Snapshot {
 #[serde(tag = "op", rename_all = "camelCase")]
 #[allow(clippy::enum_variant_names)]
 pub enum Op {
+    UpsertYear { year: AcademicYear },
+    UpsertTerm { term: Term },
     UpsertCourse { course: Course },
     UpsertUnit { unit: Unit },
     UpsertChapter { chapter: Chapter },
     UpsertLesson { lesson: Lesson },
     UpsertDeadline { deadline: Deadline },
+    UpsertEvent { event: CalendarEvent },
+    UpsertHoliday { holiday: Holiday },
 }
 
 impl Op {
     /// `<entity_type>:<id>` — the same key the UI uses for its write queue and drafts.
     pub fn key(&self) -> String {
         match self {
+            Op::UpsertYear { year } => format!("year:{}", year.id),
+            Op::UpsertTerm { term } => format!("term:{}", term.id),
             Op::UpsertCourse { course } => format!("course:{}", course.id),
             Op::UpsertUnit { unit } => format!("unit:{}", unit.id),
             Op::UpsertChapter { chapter } => format!("chapter:{}", chapter.id),
             Op::UpsertLesson { lesson } => format!("lesson:{}", lesson.id),
             Op::UpsertDeadline { deadline } => format!("deadline:{}", deadline.id),
+            Op::UpsertEvent { event } => format!("event:{}", event.id),
+            Op::UpsertHoliday { holiday } => format!("holiday:{}", holiday.id),
         }
+    }
+
+    /// The entity whose search-index row this op changes, if it is searchable.
+    pub fn search_target(&self) -> Option<(crate::search::Kind, &str)> {
+        use crate::search::Kind;
+        Some(match self {
+            Op::UpsertCourse { course } => (Kind::Course, &course.id),
+            Op::UpsertUnit { unit } => (Kind::Unit, &unit.id),
+            Op::UpsertChapter { chapter } => (Kind::Chapter, &chapter.id),
+            Op::UpsertLesson { lesson } => (Kind::Lesson, &lesson.id),
+            Op::UpsertDeadline { deadline } => (Kind::Deadline, &deadline.id),
+            Op::UpsertEvent { .. }
+            | Op::UpsertHoliday { .. }
+            | Op::UpsertYear { .. }
+            | Op::UpsertTerm { .. } => return None,
+        })
     }
 }
 

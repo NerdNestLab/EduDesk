@@ -4,7 +4,7 @@ import { MODULES } from "@/core/modules/registry";
 import { DEFAULT_WIDGETS, SAMPLE_FAVORITES, useUI, type Density, type IconStyle, type TeachingLevel, type ThemePref, type WidgetLayout } from "@/core/state/ui";
 import { api, errorMessage, isDesktop, type Draft, type Snapshot } from "./backend";
 import { newId } from "./ids";
-import { flush, setFailureHandler, setReadOnly, track } from "./persist";
+import { byDependency, flush, setFailureHandler, setReadOnly, track } from "./persist";
 import { labelledSampleWorkspace, useWorkspace } from "./store";
 
 /**
@@ -158,7 +158,7 @@ export async function completeSetup(c: SetupChoices) {
   await api.importData({
     years: [{ id: yearId, ...c.year }],
     terms: c.terms.map((t) => ({ id: newId("t"), yearId, ...t })),
-    courses: [], units: [], chapters: [], lessons: [], schedule: [], deadlines: [],
+    courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [],
   }, false);
   await api.markInitialized();
   await reloadWorkspace();
@@ -166,8 +166,7 @@ export async function completeSetup(c: SetupChoices) {
 
 /** Put recovered changes back (they are newer than what the database holds). */
 export async function recoverDrafts(drafts: Draft[]) {
-  const RANK = { upsertCourse: 0, upsertUnit: 1, upsertChapter: 2, upsertLesson: 3, upsertDeadline: 4 } as const;
-  const ops = drafts.map((d) => d.payload).sort((a, b) => RANK[a.op] - RANK[b.op]);
+  const ops = drafts.map((d) => d.payload).sort(byDependency);
   await track(() => api.apply(ops));
   await reloadWorkspace();
 }

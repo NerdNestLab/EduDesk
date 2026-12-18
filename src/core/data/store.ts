@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type {
   AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, ID, Lesson, LessonComponent,
-  Objective, RecentDocument, ScheduleEvent, Term, Unit,
+  Objective, RecentDocument, Term, Unit, CalendarEvent, Holiday,
 } from "./types";
 import * as seed from "./seed";
 import { newId } from "./ids";
@@ -27,7 +27,8 @@ export interface WorkspaceState {
   units: Unit[];
   chapters: Chapter[];
   lessons: Lesson[];
-  schedule: ScheduleEvent[];
+  events: CalendarEvent[];
+  holidays: Holiday[];
   deadlines: Deadline[];
   recentDocs: RecentDocument[];
   notifications: AppNotification[];
@@ -47,6 +48,13 @@ export interface WorkspaceState {
   duplicateLesson: (id: ID) => Lesson | undefined;
   setLessonComponents: (id: ID, components: LessonComponent[]) => void;
   toggleDeadline: (id: ID) => void;
+  /** Create or replace a deadline. */
+  saveDeadline: (d: Deadline) => void;
+  /** Create or replace calendar events (several at once, e.g. a series and its moved occurrence). */
+  saveEvents: (events: CalendarEvent[]) => void;
+  saveHolidays: (holidays: Holiday[]) => void;
+  saveYear: (y: AcademicYear) => void;
+  saveTerm: (t: Term) => void;
   markAllNotificationsRead: () => void;
   notify: (n: Omit<AppNotification, "id" | "at" | "read">) => void;
   updateGrade: (rowId: ID, categoryId: ID, value: number | null) => void;
@@ -73,7 +81,8 @@ export function sampleWorkspace(): WorkspaceData {
     units: seed.seedUnits,
     chapters: seed.seedChapters,
     lessons: seed.seedLessons,
-    schedule: seed.seedSchedule,
+    events: seed.seedEvents,
+    holidays: seed.seedHolidays,
     deadlines: seed.seedDeadlines,
   };
 }
@@ -89,7 +98,7 @@ export function labelledSampleWorkspace(): WorkspaceData {
 }
 
 const emptyWorkspace = (): WorkspaceData => ({
-  years: [], terms: [], courses: [], units: [], chapters: [], lessons: [], schedule: [], deadlines: [],
+  years: [], terms: [], courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [],
 });
 
 /** New ids for a lesson's children, so a copy never shares rows with its source. */
@@ -259,6 +268,40 @@ export const useWorkspace = create<WorkspaceState>()(
         if (deadline) queue({ op: "upsertDeadline", deadline });
       },
 
+      saveDeadline: (d) => {
+        set((s) => ({ deadlines: s.deadlines.some((x) => x.id === d.id) ? s.deadlines.map((x) => (x.id === d.id ? d : x)) : [...s.deadlines, d] }));
+        queue({ op: "upsertDeadline", deadline: d });
+      },
+
+      saveEvents: (list) => {
+        const saved = list.map((e) => ({ ...e, updatedAt: stamp() }));
+        set((s) => {
+          const byId = new Map(saved.map((e) => [e.id, e]));
+          const kept = s.events.map((e) => byId.get(e.id) ?? e);
+          return { events: [...kept, ...saved.filter((e) => !s.events.some((x) => x.id === e.id))] };
+        });
+        queue(...saved.map((event) => ({ op: "upsertEvent" as const, event })));
+      },
+
+      saveHolidays: (list) => {
+        set((s) => {
+          const byId = new Map(list.map((h) => [h.id, h]));
+          const kept = s.holidays.map((h) => byId.get(h.id) ?? h);
+          return { holidays: [...kept, ...list.filter((h) => !s.holidays.some((x) => x.id === h.id))].sort((a, b) => a.startDate.localeCompare(b.startDate)) };
+        });
+        queue(...list.map((holiday) => ({ op: "upsertHoliday" as const, holiday })));
+      },
+
+      saveYear: (y) => {
+        set((s) => ({ years: (s.years.some((x) => x.id === y.id) ? s.years.map((x) => (x.id === y.id ? y : x)) : [...s.years, y]).sort((a, b) => a.startDate.localeCompare(b.startDate)) }));
+        queue({ op: "upsertYear", year: y });
+      },
+
+      saveTerm: (t) => {
+        set((s) => ({ terms: s.terms.some((x) => x.id === t.id) ? s.terms.map((x) => (x.id === t.id ? t : x)) : [...s.terms, t] }));
+        queue({ op: "upsertTerm", term: t });
+      },
+
       markAllNotificationsRead: () => set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
 
       notify: (n) =>
@@ -277,10 +320,12 @@ export const useWorkspace = create<WorkspaceState>()(
       name: "edudesk.preview.workspace.v1",
       // The desktop app never keeps workspace data in the webview's storage.
       storage: createJSONStorage(() => (isDesktop ? noStorage : localStorage)),
-      version: 1,
+      version: 2,
+      // v1 kept a fixed weekly schedule; the preview simply starts again from the sample.
+      migrate: () => ({ ...sampleWorkspace(), ...previewExtras() }) as unknown as WorkspaceState,
       partialize: (s) => ({
         years: s.years, terms: s.terms, courses: s.courses, units: s.units, chapters: s.chapters, lessons: s.lessons,
-        schedule: s.schedule, deadlines: s.deadlines, recentDocs: s.recentDocs, notifications: s.notifications,
+        events: s.events, holidays: s.holidays, deadlines: s.deadlines, recentDocs: s.recentDocs, notifications: s.notifications,
         gradeCategories: s.gradeCategories, gradeRows: s.gradeRows,
       }),
     },

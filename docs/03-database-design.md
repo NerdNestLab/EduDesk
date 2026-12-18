@@ -364,10 +364,23 @@ CREATE VIRTUAL TABLE search_index USING fts5(
 ```
 
 Notes:
-- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions.
+- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions. *(Milestone 1.5: built-ins are app constants for now; see `docs/adr/0001-trash-search-templates.md` §3.)*
 - **The backup catalog is deliberately not stored in the DB.** A restore replaces the DB, so the catalog lives in sidecar `.json` files next to each backup.
 - Hierarchy rules enforced in Rust: a child kind's rank must be lower than its parent's (unit > chapter > topic > lesson), and lessons are leaves. Moving a subtree to another course updates `course_id` recursively with a recursive CTE in one transaction.
 - **Copy from master**: a deep copy with new ULIDs that sets `origin_id` on nodes, lessons (via node), and outcomes. Options: include lesson content, include outcomes and links, keep a link to the master. **Duplicate course**: the same engine plus an optional date shift.
+
+## 3.3a Calendar schema: `migrations/0004_calendar.sql` (Milestone 2)
+
+The calendar as built differs from the ER diagram above in two ways (see `docs/adr/0002-calendar.md`):
+- `calendar_events` belong to a course (or none), not to a term; a repeating event's dates come from its own `start_date` and `rrule`. Lessons are not linked by a foreign key: a lesson has a date, and one that starts inside a class of its course is shown on that class.
+- Repetition follows RFC 5545: `rrule`, `exdates` (JSON list of skipped dates), and changed occurrences as separate rows with `series_id` → the series and `recurrence_date` (the date they replace). `skip_holidays` makes a series skip days in `holidays`.
+
+| Table | Key columns |
+|---|---|
+| `calendar_events` | `course_id` (nullable), `title`, `kind` (class, lab, office-hours, meeting, journal-club, exam, other), `start_date`, `end_date`, `start_time` / `end_time` (both null = all day), `rrule`, `exdates`, `skip_holidays`, `location`, `notes`, `series_id`, `recurrence_date`, `ics_uid` (unique, from imports), `is_sample`, `deleted_at` |
+| `holidays` | `title`, `start_date`, `end_date` (inclusive), `kind` (holiday, break, no-classes), `ics_uid`, `is_sample`, `deleted_at` |
+
+`schedule_slots` (weekly slots without dates) was converted into weekly events and dropped by this migration.
 
 ## 3.4 Migration strategy
 

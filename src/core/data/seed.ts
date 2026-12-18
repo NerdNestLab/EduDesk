@@ -1,7 +1,8 @@
 import type {
   AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, Lesson, LessonComponent,
-  LessonSections, Objective, RecentDocument, ScheduleEvent, Term, Unit,
+  LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday,
 } from "./types";
+import { addDays, localDay, startOfWeek } from "@/core/calendar/dates";
 
 /**
  * Sample workspace used by the preview adapter (Milestone 0) so the interface can be evaluated.
@@ -176,20 +177,37 @@ export const seedLessons: Lesson[] = [
   lesson({ id: "l17", courseId: "c-master", unitId: "m3", chapterId: "ch12", title: "Using the Compound Microscope", status: "draft", durationMinutes: 50 }),
 ];
 
-/** Weekly teaching schedule; day = 1 (Mon) … 5 (Fri). */
-export const seedSchedule: ScheduleEvent[] = [
-  { id: "e1", courseId: "c-bio201", title: "BIO 201 · Lecture", kind: "class", day: 1, start: "09:00", end: "09:50", room: "SCI 204" },
-  { id: "e2", courseId: "c-bio201", title: "BIO 201 · Lecture", kind: "class", day: 3, start: "09:00", end: "09:50", room: "SCI 204" },
-  { id: "e3", courseId: "c-bio201", title: "BIO 201 · Lecture", kind: "class", day: 5, start: "09:00", end: "09:50", room: "SCI 204", lessonId: "l5" },
-  { id: "e4", courseId: "c-bio340", title: "BIO 340 · Lecture", kind: "class", day: 2, start: "10:30", end: "11:45", room: "SCI 118" },
-  { id: "e5", courseId: "c-bio340", title: "BIO 340 · Lecture", kind: "class", day: 4, start: "10:30", end: "11:45", room: "SCI 118" },
-  { id: "e6", courseId: "c-sci110", title: "SCI 110 · Lecture", kind: "class", day: 2, start: "13:00", end: "14:15", room: "HUM 101" },
-  { id: "e7", courseId: "c-sci110", title: "SCI 110 · Lecture", kind: "class", day: 4, start: "13:00", end: "14:15", room: "HUM 101" },
-  { id: "e8", courseId: "c-bio410", title: "BIO 410 · Journal Club", kind: "journal-club", day: 3, start: "14:00", end: "15:50", room: "Library 3B" },
-  { id: "e9", courseId: null, title: "Office hours", kind: "office-hours", day: 1, start: "15:00", end: "16:30", room: "SCI 310" },
-  { id: "e10", courseId: "c-bio201", title: "BIO 201 · Lab section", kind: "lab", day: 5, start: "11:00", end: "12:50", room: "SCI Lab 2" },
-  { id: "e11", courseId: null, title: "Department meeting", kind: "meeting", day: 5, start: "14:00", end: "15:00", room: "SCI 300" },
-  { id: "e12", courseId: null, title: "Office hours", kind: "office-hours", day: 3, start: "10:30", end: "12:00", room: "SCI 310" },
+/**
+ * Weekly teaching schedule as repeating events. They run from 8 weeks before this week to 10 weeks
+ * after it, so the sample always has classes around today. `day` = 1 (Mon) … 5 (Fri).
+ */
+const thisMonday = startOfWeek(localDay(now));
+function weekly(id: string, courseId: string | null, title: string, kind: EventKind, day: number, start: string, end: string, location: string): CalendarEvent {
+  const first = addDays(thisMonday, day - 1 - 8 * 7);
+  return {
+    id, courseId, title, kind, startDate: first, endDate: first, startTime: start, endTime: end,
+    rrule: `FREQ=WEEKLY;UNTIL=${addDays(thisMonday, 10 * 7).replaceAll("-", "")}`, exdates: [], skipHolidays: true,
+    location, notes: "", seriesId: null, recurrenceDate: null, icsUid: null, updatedAt: iso,
+  };
+}
+export const seedEvents: CalendarEvent[] = [
+  weekly("e1", "c-bio201", "BIO 201 · Lecture", "class", 1, "09:00", "09:50", "SCI 204"),
+  weekly("e2", "c-bio201", "BIO 201 · Lecture", "class", 3, "09:00", "09:50", "SCI 204"),
+  weekly("e3", "c-bio201", "BIO 201 · Lecture", "class", 5, "09:00", "09:50", "SCI 204"),
+  weekly("e4", "c-bio340", "BIO 340 · Lecture", "class", 2, "10:30", "11:45", "SCI 118"),
+  weekly("e5", "c-bio340", "BIO 340 · Lecture", "class", 4, "10:30", "11:45", "SCI 118"),
+  weekly("e6", "c-sci110", "SCI 110 · Lecture", "class", 2, "13:00", "14:15", "HUM 101"),
+  weekly("e7", "c-sci110", "SCI 110 · Lecture", "class", 4, "13:00", "14:15", "HUM 101"),
+  weekly("e8", "c-bio410", "BIO 410 · Journal Club", "journal-club", 3, "14:00", "15:50", "Library 3B"),
+  weekly("e9", null, "Office hours", "office-hours", 1, "15:00", "16:30", "SCI 310"),
+  weekly("e10", "c-bio201", "BIO 201 · Lab section", "lab", 5, "11:00", "12:50", "SCI Lab 2"),
+  weekly("e11", null, "Department meeting", "meeting", 5, "14:00", "15:00", "SCI 300"),
+  weekly("e12", null, "Office hours", "office-hours", 3, "10:30", "12:00", "SCI 310"),
+];
+
+export const seedHolidays: Holiday[] = [
+  { id: "hd1", title: "Reading day", startDate: addDays(thisMonday, 9), endDate: addDays(thisMonday, 9), kind: "no-classes", icsUid: null },
+  { id: "hd2", title: "Winter break", startDate: "2026-12-24", endDate: "2027-01-10", kind: "break", icsUid: null },
 ];
 
 export const seedDeadlines: Deadline[] = [
