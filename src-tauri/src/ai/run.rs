@@ -10,6 +10,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::analysis::{self, AnalysisSpec};
 use super::context::{self, ContextRef};
 use super::policy::{self, Dropped};
 use super::redact::{RedactState, Redactor, rehydrate};
@@ -48,6 +49,10 @@ pub struct AiRequest {
     /// Consent, for this request only, to student records going to a local model.
     #[serde(default)]
     pub allow_student_data: bool,
+    /// An AI-module analysis (paper, textbook, lesson review): the reply is JSON, checked against
+    /// the source and stored as an analysis.
+    #[serde(default)]
+    pub analysis: Option<AnalysisSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -78,7 +83,7 @@ pub struct Payload {
 const MAX_PROMPT_CHARS: usize = 20_000;
 const MAX_HISTORY_TURNS: usize = 20;
 
-fn system_prompt(task: &str, target: Option<&Target>) -> String {
+fn system_prompt(task: &str, target: Option<&Target>, spec: Option<&AnalysisSpec>) -> String {
     let mut s = String::from(
         "You are the teaching assistant inside EduDesk, a lesson-planning app for teachers. Be practical, specific and concise, and match the course level.\n\
          Some names, e-mail addresses and numbers were replaced with placeholders such as [NAME_1] or [EMAIL_1] before this request left the teacher's computer. Keep any placeholder exactly as written and never guess what it stands for.\n\
@@ -88,6 +93,10 @@ fn system_prompt(task: &str, target: Option<&Target>) -> String {
         "lesson.review" => s.push_str("\nYou are reviewing a lesson plan: point out what works, then the most important improvements, briefly."),
         "lesson.generate" => s.push_str("\nYou are helping draft lesson material the teacher will review and edit."),
         _ => {}
+    }
+    if let Some(spec) = spec {
+        s.push_str(&analysis::instructions(spec));
+        return s;
     }
     if let Some(t) = target {
         match t.kind.as_str() {
@@ -152,9 +161,39 @@ pub fn prepare(
         }
     }
 
+    if req.target.is_some() && req.analysis.is_some() {
+        return Ok(Err(AiError::BadRequest(
+            "A request is either a suggestion or an analysis, not both.".into(),
+        )));
+    }
+
     let profile = &choice.profile;
     let locality = profile.locality();
-    let mut fragments: Vec<Fragment> = context::build(conn, &req.context)?;
+    let mut refs = req.context.clone();
+    if let Some(spec) = &req.analysis {
+        if let Some(id) = &spec.lesson_id {
+            refs.insert(
+                0,
+                ContextRef {
+                    kind: "lesson".into(),
+                    id: id.clone(),
+                },
+            );
+        }
+        if let Some(id) = &spec.course_id {
+            refs.push(ContextRef {
+                kind: "course".into(),
+                id: id.clone(),
+            });
+        }
+    }
+    let mut fragments: Vec<Fragment> = context::build(conn, &refs)?;
+    if let Some(spec) = &req.analysis {
+        match analysis::fragments(conn, spec, &req.task)? {
+            Ok(f) => fragments.extend(f),
+            Err(e) => return Ok(Err(e)),
+        }
+    }
     fragments.push(Fragment {
         class: DataClass::UserPrompt,
         label: "Your message".into(),
@@ -220,7 +259,7 @@ pub fn prepare(
 
     let request = ChatRequest {
         model: choice.model.clone(),
-        system: system_prompt(&req.task, req.target.as_ref()),
+        system: system_prompt(&req.task, req.target.as_ref(), req.analysis.as_ref()),
         messages,
         max_tokens: 16_000,
     };
@@ -297,6 +336,7 @@ pub enum AiEvent {
         est_cost: Option<f64>,
         finish: Finish,
         proposal_id: Option<String>,
+        analysis_id: Option<String>,
         budget_warning: Option<String>,
     },
     Error {
@@ -500,6 +540,18 @@ pub async fn execute<D: DbAccess>(
                     }
                     _ => None,
                 };
+                let analysis_id = match &req.analysis {
+                    Some(spec) => {
+                        match db.conn(|c| {
+                            analysis::finish(c, run_id, spec, &done.text, &payload.placeholders)
+                        }) {
+                            Ok(Ok(id)) => Some(id),
+                            Ok(Err(e)) => return fail(e),
+                            Err(e) => return fail(AiError::from(e)),
+                        }
+                    }
+                    None => None,
+                };
                 let budget_warning = settings.monthly_budget.filter(|b| *b > 0.0).and_then(|budget| {
                     let spent = db.conn(|c| store::month_spend(c)).unwrap_or(0.0);
                     (spent >= budget * 0.8).then(|| {
@@ -515,6 +567,7 @@ pub async fn execute<D: DbAccess>(
                     est_cost: cost,
                     finish: done.finish,
                     proposal_id,
+                    analysis_id,
                     budget_warning,
                 });
                 return;

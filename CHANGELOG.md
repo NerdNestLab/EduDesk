@@ -2,6 +2,19 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 6, AI Modules (2026-12-18)
+
+### Added
+- **Research → Lesson** (AI tools in the sidebar; turn it on in Modules). Pick a paper from your library and its pages, and make a lesson plan, a journal-club guide or a case study. EduDesk reads the PDF page by page and takes the printed page numbers from the citation (pp. 721–724), or from the number you give for the file's first page. The result lists what the authors report (question, methods, results, conclusions, limitations), each with a short quotation that EduDesk looks up in the PDF: *Found on p. 722*, *Found on p. 722, not 721* (the right page is given), *Close wording, check it* or *Not in the pages sent: unverified*. Unverified findings start unticked. *Show page* opens the text of the page with the quotation highlighted. The AI's own explanation for students is kept apart and labelled. *Create lesson* makes a new draft lesson with the findings you ticked, AI-labelled objectives and sections, and the paper attached with its pages.
+- **Textbook → Curriculum.** Pick a textbook and its pages (chapters found in the file set the range in one click) and get proposed units and class sessions, each with its pages and key concepts. EduDesk checks that each range lies in the pages sent and that each key concept appears on those pages; concepts it cannot find are flagged. Untick what you don't want, then *Create* adds the units and draft lessons to a course after what is there, each lesson linked to its textbook pages.
+- **Lesson Quality Reviewer.** Quick checks run instantly, without AI: measurable objectives, Bloom's levels, timing against the class length, whether learning is checked, whether objectives show up in the lesson, empty sections, with a score. *Get an AI review* adds strengths and comments on objectives, alignment, timing, engagement, assessment and differentiation, and suggests rewordings for hard-to-measure objectives; *Use this wording* asks first, labels the new objective AI and can be undone. *Review this lesson* in the lesson toolbar opens it.
+- **Shortcuts.** A paper or book in the Library has *Make a lesson* and *Plan units* buttons when those modules are on.
+- Results are kept under *Earlier results* (marked *Used* once turned into lessons) and can be discarded. Every request goes through the AI gateway: *What will be sent*, private names replaced, usage logged without text.
+
+### Changed
+- Database schema v8 (`0008_ai_modules.sql`): `resource_pages` (text of each page, shared by duplicate files), `ai_analyses`, `file_blobs.page_kind`, `resources.page_offset`. Upgrading takes a `pre_migration` backup first (tested on a copy of a v7 workspace).
+- Phone-number detection no longer catches a reference's volume, year and page, as in "12 (1981) 721".
+
 ## Unreleased: Milestone 5, AI Gateway (2026-12-18)
 
 ### Added

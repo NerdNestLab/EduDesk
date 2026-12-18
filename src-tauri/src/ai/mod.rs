@@ -3,6 +3,9 @@
 //! API keys and never talks to a provider. Nothing is written to teaching material: a reply meant
 //! for a lesson becomes a proposal the teacher inserts, replaces with or discards.
 
+pub mod analysis;
+#[cfg(test)]
+mod analysis_tests;
 pub mod commands;
 pub mod context;
 pub mod keys;
@@ -11,6 +14,7 @@ pub mod providers;
 pub mod redact;
 pub mod router;
 pub mod run;
+pub mod sources;
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -306,13 +310,18 @@ pub const TASKS: &[(&str, &[DataClass])] = &[
         "research.summarize",
         &[
             DataClass::UserPrompt,
+            DataClass::CourseMeta,
             DataClass::ResourceText,
             DataClass::Citations,
         ],
     ),
     (
         "textbook.extract",
-        &[DataClass::UserPrompt, DataClass::ResourceText],
+        &[
+            DataClass::UserPrompt,
+            DataClass::CourseMeta,
+            DataClass::ResourceText,
+        ],
     ),
     (
         "differentiate",
