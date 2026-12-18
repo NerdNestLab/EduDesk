@@ -1,5 +1,5 @@
 import type {
-  AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, Lesson, LessonComponent,
+  AcademicYear, AppNotification, Chapter, Course, Deadline, Lesson, LessonComponent,
   LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday, Resource, Collection, Note, Todo,
 } from "./types";
 import { addDays, localDay, startOfWeek } from "@/core/calendar/dates";
@@ -235,41 +235,6 @@ export const seedNotifications: AppNotification[] = [
   { id: "n1", title: "Unit 3 exam in 3 days", body: "BIO 201 · review session not scheduled yet.", at: dayOffset(0, 7, 0), read: false, tone: "warning" },
   { id: "n2", title: "2 lessons still in draft this week", body: "The Krebs Cycle, Oxidative Phosphorylation.", at: dayOffset(0, 7, 0), read: false, tone: "info" },
   { id: "n3", title: "Backup completed", body: "Local backup saved (preview).", at: dayOffset(-1, 22, 0), read: true, tone: "success" },
-];
-
-export const seedGradeCategories: GradeCategory[] = [
-  { id: "g-ex", courseId: "c-bio201", name: "Exams", weight: 50 },
-  { id: "g-lab", courseId: "c-bio201", name: "Labs", weight: 25 },
-  { id: "g-qz", courseId: "c-bio201", name: "Quizzes", weight: 15 },
-  { id: "g-pt", courseId: "c-bio201", name: "Participation", weight: 10 },
-  { id: "g2-ex", courseId: "c-bio340", name: "Exams", weight: 60 },
-  { id: "g2-ps", courseId: "c-bio340", name: "Problem sets", weight: 40 },
-];
-
-function seededRandom(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) % 4294967296;
-    return s / 4294967296;
-  };
-}
-
-function makeRows(courseId: string, n: number, cats: string[], seed: number): GradeRow[] {
-  const rnd = seededRandom(seed);
-  return Array.from({ length: n }, (_, i) => {
-    const ability = 62 + rnd() * 34;
-    const scores: Record<string, number | null> = {};
-    for (const c of cats) {
-      const v = ability + (rnd() - 0.5) * 18;
-      scores[c] = rnd() < 0.04 ? null : Math.max(35, Math.min(100, Math.round(v)));
-    }
-    return { id: `${courseId}-s${i + 1}`, courseId, student: `Student ${String(i + 1).padStart(2, "0")}`, scores };
-  });
-}
-
-export const seedGradeRows: GradeRow[] = [
-  ...makeRows("c-bio201", 24, ["g-ex", "g-lab", "g-qz", "g-pt"], 7),
-  ...makeRows("c-bio340", 16, ["g2-ex", "g2-ps"], 11),
 ];
 
 /**

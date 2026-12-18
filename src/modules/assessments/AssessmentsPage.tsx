@@ -37,7 +37,7 @@ export function AssessmentsPage() {
       <PageHeader
         eyebrow="Module · preview"
         title="Assessments"
-        subtitle="Question bank, quizzes and exams with randomised versions, rubrics, and printable papers with answer keys. The gradebook comes in the next milestone."
+        subtitle="Question bank, quizzes and exams with randomised versions, rubrics, and printable papers with answer keys. Grade them in each course's Grades tab."
         actions={<CourseSelect value={scope} onChange={choose} allCourses label="Course" className="w-72" />}
       />
       <BankData>

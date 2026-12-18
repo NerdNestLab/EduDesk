@@ -19,7 +19,7 @@ use crate::state::AppState;
 
 type St<'a> = State<'a, Arc<AppState>>;
 
-fn unlocked(state: &AppState) -> AppResult<()> {
+pub(crate) fn unlocked(state: &AppState) -> AppResult<()> {
     if state.locked.load(Ordering::SeqCst) {
         return Err(AppError::Validation(
             "Student records are locked. Unlock EduDesk with your passphrase first.".into(),

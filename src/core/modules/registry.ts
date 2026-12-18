@@ -69,15 +69,15 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "assessments", name: "Assessments & Grading", shortName: "Assessments", icon: "ClipboardCheck", version: "0.1.0",
-    description: "Question bank, exams with randomised versions, rubrics and printable papers; the per-course gradebook follows.",
+    description: "Question bank, exams with randomised versions, rubrics and printable papers, and a gradebook in every course.",
     category: "optional", group: "teaching", phase: 4, status: "preview", dependencies: ["courses"],
-    permissions: ["db", "student-records"], dataOwned: ["questions", "assessments", "rubrics", "grades", "grade_categories"], enabledByDefault: true,
+    permissions: ["db", "student-records"], dataOwned: ["questions", "assessments", "rubrics", "grade_settings", "grade_categories", "grade_columns", "grade_scores", "grade_rubric_scores"], enabledByDefault: true,
     capabilities: [
       "Question bank: seven question types, tags, outcomes, import from Moodle's GIFT format",
       "Quizzes and exams with parts and random pools; versions A, B, C with answer keys",
       "Rubrics with levels, weighted criteria and outcome links",
       "Papers and keys as PDF or Word; AI drafts of questions and rubrics, checked before you add them",
-      "Next: weighted categories, grade sheet and dashboards inside every course",
+      "Gradebook in every course: weighted categories, drop-lowest, a spreadsheet-fast grade sheet, dashboards, CSV and Excel export",
     ],
   },
   {

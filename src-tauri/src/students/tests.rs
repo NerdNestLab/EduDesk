@@ -42,6 +42,7 @@ fn rows_about(c: &Connection, id: &str) -> i64 {
         "group_members",
         "attendance_records",
         "participation",
+        "grade_scores",
     ] {
         let col = if table == "students" {
             "id"
@@ -129,14 +130,26 @@ fn erasing_a_student_removes_every_record_about_them_and_nothing_else() {
         )
         .unwrap();
     }
-    assert_eq!(rows_about(&c, "s1"), 1 + 2 + 1 + 1 + 2);
+    // Grades (Milestone 9): two for s1, one for s2.
+    c.execute_batch(
+        "INSERT INTO grade_columns (id, course_id, title, max_points) VALUES ('q1', 'c1', 'Quiz 1', 10), ('q2', 'c1', 'Quiz 2', 10);
+         INSERT INTO grade_scores (column_id, student_id, points, comment) VALUES ('q1', 's1', 7, 'see me'), ('q2', 's1', NULL, ''), ('q1', 's2', 9, '');
+         UPDATE grade_scores SET status = 'missing' WHERE column_id = 'q2';",
+    )
+    .unwrap();
+    assert_eq!(rows_about(&c, "s1"), 1 + 2 + 1 + 1 + 2 + 2);
 
     let report = erase(&mut c, &ids(&["s1"])).unwrap();
     assert_eq!(report.students, 1);
-    assert_eq!(report.records, 2 + 1 + 1 + 2);
+    assert_eq!(report.records, 2 + 1 + 1 + 2 + 2);
     assert_eq!(rows_about(&c, "s1"), 0);
-    // Nothing else changed: the other student, the group, the register and the courses remain.
-    assert_eq!(rows_about(&c, "s2"), 1 + 2 + 1 + 1 + 1);
+    // Nothing else changed: the other student, the group, the register, the grade columns and
+    // the courses remain.
+    assert_eq!(rows_about(&c, "s2"), 1 + 2 + 1 + 1 + 1 + 1);
+    let columns: i64 = c
+        .query_row("SELECT count(*) FROM grade_columns", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(columns, 2);
     assert_eq!(groups(&c, "c1").unwrap()[0].members, ids(&["s2"]));
     assert_eq!(session(&c, "a1").unwrap().records.len(), 1);
     let courses: i64 = c
@@ -180,6 +193,36 @@ fn erasure_reaches_backups_and_keeps_them_restorable() {
     let mut again = EraseReport::default();
     erase_in_backups(dir.path(), &ids(&["s1"]), &mut again).unwrap();
     assert_eq!(again.backups_cleaned, 0);
+}
+
+/// Backups made before the gradebook (schema v10) have no grade tables; erasure still cleans them.
+#[test]
+fn erasure_cleans_backups_made_before_the_gradebook() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = crate::db::tests::database_at_version(&dir.path().join("old.db"), 10);
+    old.execute_batch(
+        "INSERT INTO courses (id, code, name) VALUES ('c1', 'BIO', 'Bio');
+         INSERT INTO students (id, given_name, family_name) VALUES ('s1', 'Maria', 'López'), ('s2', 'Tom', 'Chen');
+         INSERT INTO enrollments (student_id, course_id) VALUES ('s1', 'c1'), ('s2', 'c1');",
+    )
+    .unwrap();
+    let backups = dir.path().join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let made = backup::create(&old, &backups, "manual", None).unwrap();
+    drop(old);
+    let mut report = EraseReport::default();
+    erase_in_backups(&backups, &ids(&["s1"]), &mut report).unwrap();
+    assert!(
+        report.backups_failed.is_empty(),
+        "{:?}",
+        report.backups_failed
+    );
+    assert_eq!(report.backups_cleaned, 1);
+    let b = Connection::open(backups.join(&made.file)).unwrap();
+    let left: i64 = b
+        .query_row("SELECT count(*) FROM students", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(left, 1);
 }
 
 #[test]

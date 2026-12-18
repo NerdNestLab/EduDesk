@@ -2,6 +2,28 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 9, Gradebook (2026-12-18)
+
+### Added
+- **A gradebook in every course** (the course *Grades* tab; needs the Students module, works in the desktop app). *Add sample grades* fills a sample course's sheet so you can try it.
+- **Categories and scale.** Weighted categories (Homework 20%, Tests 50%…; weights are relative and need not add up to 100), *drop the lowest n* per category, and a letter scale (A–F, A–F with + and −, pass/fail, or your own) with 0–2 decimals.
+- **Columns** for each piece of work: maximum points, category, due date, *counts towards the final grade* or practice only, *extra credit*, and an optional rubric. A column can come from a quiz or exam in Assessments and takes its title, points, due date and rubric. Click a column header to edit it, move it left or right, or delete it (its grades with it, after asking).
+- **A grade sheet that works like a spreadsheet**: arrows, Tab, Enter, Home/End, Page Up/Down, Shift to select, typing replaces, Delete clears, Ctrl+Z / Ctrl+Y. Type `8`, `8,5`, `17/20` (scaled to the column), `85%`, `EX` (excused), `M` (missing) or add `L` for late (Ctrl+L too). Copy and paste blocks to and from Excel, LibreOffice or Google Sheets; one value pasted into a selection fills it; anything that cannot be read is listed. Each student's final percent and letter, and each column's class average, update as you type. Rubric columns open the rubric to pick a level per criterion. The panel beside the sheet shows the selected cell in words and offers the same by mouse: missing, excused, late, a comment only you see, or the rubric.
+- **How the final grade is worked out** (also written on a sheet of the Excel export): category percent is points over maximum; missing counts as zero, excused and empty cells are left out; the lowest scores are dropped per category (never the last one); categories with nothing graded yet share their weight among the others; with no categories, total points. The letter follows the rounded percent shown.
+- **Dashboard**: class average and median, graded and missing work, the letter distribution, averages per category and per column, and one student's view: categories, missing work and results over time. Students who left a course are not in the averages (*Show students who left* lists them).
+- **Export grades** as CSV or Excel: names, names and student numbers, numbers only, or anonymous, with or without students who left and comments. With numbers or anonymous, names in comments and column titles become "[student]" and rows are not in alphabetical order. The Excel file has frozen headers, the rules sheet and a *Late and comments* sheet.
+- The dashboard's *Grading* widget shows each course's class average from the gradebook.
+
+### Changed
+- Database schema v11 (`0011_gradebook.sql`): `grade_settings`, `grade_categories`, `grade_columns`, `grade_scores`, `grade_rubric_scores`. Upgrading takes a `pre_migration` backup first.
+- Erasing a student also removes their grades and rubric marks, in backups too (backups made before this version are still cleaned).
+- The invented grades shown in the browser preview's Grades tab are gone; grades are student records and live only in the desktop app.
+
+### Fixed (found while testing on a copy of real data)
+- Final percentages dropped a trailing zero (62.0 showed as "62").
+- Long column titles overlapped on the dashboard's chart.
+- The erase dialog now says that grades are removed too.
+
 ## Unreleased: Milestone 8, Assessments (2026-12-18)
 
 ### Added

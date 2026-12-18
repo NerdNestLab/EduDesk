@@ -23,6 +23,16 @@ interface StudentsState {
   unlock: (secret: string) => Promise<boolean>;
 }
 
+const beforeLock: Array<() => Promise<void>> = [];
+
+/**
+ * Run `fn` before EduDesk locks (by hand or after the idle time): screens holding student
+ * records save what is waiting and drop them. Errors do not stop the lock.
+ */
+export function onBeforeLock(fn: () => Promise<void>) {
+  beforeLock.push(fn);
+}
+
 export const useStudents = create<StudentsState>((set, get) => ({
   students: [],
   loaded: false,
@@ -59,12 +69,17 @@ export const useStudents = create<StudentsState>((set, get) => ({
     if (!isDesktop) return get().lock;
     const lock = await lockApi.status();
     set({ lock });
-    if (lock.locked) set({ students: [], loaded: false });
+    if (lock.locked) {
+      set({ students: [], loaded: false });
+      await Promise.allSettled(beforeLock.map((fn) => fn()));
+    }
     return lock;
   },
 
   lockNow: async () => {
     if (!isDesktop) return;
+    // Without a passphrase nothing locks, so nothing is dropped.
+    if (get().lock.enabled) await Promise.allSettled(beforeLock.map((fn) => fn()));
     const lock = await lockApi.now();
     set({ lock, ...(lock.locked ? { students: [], loaded: false } : {}) });
   },

@@ -419,7 +419,7 @@ pub async fn file_open_text(
 }
 
 /// Ask where to save a file. `None` when the dialog was cancelled.
-async fn ask_save_path(
+pub(crate) async fn ask_save_path(
     app: &AppHandle,
     default_name: &str,
     filter_name: &str,
@@ -451,7 +451,7 @@ async fn ask_save_path(
 }
 
 /// Write next to the target, then rename, so an existing file is never left half-written.
-fn write_replacing(path: &std::path::Path, bytes: &[u8]) -> AppResult<()> {
+pub(crate) fn write_replacing(path: &std::path::Path, bytes: &[u8]) -> AppResult<()> {
     let tmp = path.with_extension("edudesk-tmp");
     std::fs::write(&tmp, bytes)?;
     if let Err(e) = std::fs::rename(&tmp, path) {
