@@ -46,6 +46,9 @@ futures-util = "0.3"
 regex = "1"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 bytes = "1"
+argon2 = { version = "0.5", features = ["std"] }
+calamine = "0.40.0"
+getrandom = "0.3"
 
 [features]
 # Opt-in live smoke tests against real providers (keys from the environment); never in CI.
@@ -55,3 +58,9 @@ live-ai = []
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 wiremock = "0.6"
+
+# Passphrase hashing is deliberately slow; unoptimised it would take many seconds in dev builds and tests.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

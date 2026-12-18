@@ -30,7 +30,8 @@ export function TransferSection() {
     setBusy(true);
     try {
       if (isDesktop) {
-        const saved = await api.saveTextFile(name, "CSV spreadsheet", "csv", text);
+        // Lesson text and notes may mention students by name: those are hidden in the file.
+        const saved = await api.saveTextFile(name, "CSV spreadsheet", "csv", text, true);
         if (saved) showToast({ message: `Saved “${saved}”.` });
       } else {
         const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
@@ -67,7 +68,7 @@ export function TransferSection() {
       <Card title="Spreadsheets (CSV)" icon={FileSpreadsheet}>
         <p className="mb-4 text-[13px] text-muted">
           Move lists between EduDesk and Excel, LibreOffice or Google Sheets. Importing only adds new items, after a preview; it never changes or removes anything you have.
-          Student records are not part of these lists.
+          Student records are not part of these lists, and names of your students that appear in lesson text are replaced with “[student]”.
         </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr]">
           <label className="flex flex-col gap-1.5">

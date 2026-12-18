@@ -472,11 +472,17 @@ fn file_name(path: &std::path::Path) -> String {
 #[tauri::command]
 pub async fn file_save_text(
     app: AppHandle,
+    state: St<'_>,
     default_name: String,
     filter_name: String,
     extension: String,
     contents: String,
+    hide_students: Option<bool>,
 ) -> AppResult<Option<String>> {
+    let mut contents = contents;
+    if hide_students.unwrap_or(false) {
+        state.with_conn(|c| crate::students::hide_students(c, &mut [&mut contents]))?;
+    }
     let Some(path) = ask_save_path(&app, &default_name, &filter_name, &extension).await? else {
         return Ok(None);
     };
@@ -501,7 +507,12 @@ pub async fn export_document(
     document: export::Document,
     format: String,
     default_name: String,
+    hide_students: Option<bool>,
 ) -> AppResult<Option<Exported>> {
+    let mut document = document;
+    if hide_students.unwrap_or(false) {
+        state.with_conn(|c| crate::students::hide_students(c, &mut document.texts_mut()))?;
+    }
     let (filter, ext) = match format.as_str() {
         "docx" => ("Word document", "docx"),
         "pdf" => ("PDF", "pdf"),

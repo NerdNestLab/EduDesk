@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import {
-  ArrowLeft, Bell, BookPlus, ChevronDown, ChevronRight, CloudCheck, CloudOff, FilePlus2, FolderPlus, LoaderCircle, Moon,
+  ArrowLeft, Bell, BookPlus, ChevronDown, ChevronRight, CloudCheck, CloudOff, FilePlus2, FolderPlus, LoaderCircle, Lock, Moon,
   PanelLeft, Plus, Search, Sparkles, Sun, TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { useIsEnabled, useUI } from "@/core/state/ui";
 import { useMasterCourseId, useWorkspace } from "@/core/data/store";
 import { isDesktop } from "@/core/data/backend";
 import { useSaveStatus } from "@/core/data/persist";
+import { useStudents } from "@/core/students/store";
 import { useResolvedTheme } from "@/shell/theme";
 import { NotificationsPopover } from "./NotificationsPopover";
 import { NewCourseDialog } from "@/modules/courses/NewCourseDialog";
@@ -93,6 +94,7 @@ export function Toolbar() {
             className={rightPanelOpen ? "" : "text-spark hover:text-spark"}
           />
         )}
+        <LockButton />
         <span className="relative">
           <IconButton icon={Bell} label="Notifications" active={notifOpen} onClick={() => setNotifOpen((v) => !v)} />
           {unread > 0 && (
@@ -110,6 +112,14 @@ export function Toolbar() {
       </div>
     </header>
   );
+}
+
+/** Shown once a passphrase is set: locks EduDesk at once (e.g. before leaving the room). */
+function LockButton() {
+  const enabled = useStudents((s) => s.lock.enabled);
+  const lockNow = useStudents((s) => s.lockNow);
+  if (!enabled) return null;
+  return <IconButton icon={Lock} label="Lock EduDesk" onClick={() => void lockNow()} />;
 }
 
 /** Honest save state: preview (never saved), saving, saved to the local database, or failed. */

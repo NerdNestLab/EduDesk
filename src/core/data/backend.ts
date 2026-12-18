@@ -204,12 +204,15 @@ export const api = {
   /** Ask for a file to read; null when the user cancels. */
   openTextFile: (filterName: string, extension: string) =>
     invoke<{ name: string; contents: string } | null>("file_open_text", { filterName, extension }),
-  /** Ask where to save, then write; returns the file name, or null when the user cancels. */
-  saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string) =>
-    invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents }),
+  /**
+   * Ask where to save, then write; returns the file name, or null when the user cancels.
+   * `hideStudents` replaces student names, numbers and e-mails with "[student]" first.
+   */
+  saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string, hideStudents = false) =>
+    invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents, hideStudents }),
   /** Render a document as Word or PDF and ask where to save it; `null` when cancelled. */
-  exportDocument: (document: ExportDocument, format: ExportFormat, defaultName: string) =>
-    invoke<{ name: string; path: string } | null>("export_document", { document, format, defaultName }),
+  exportDocument: (document: ExportDocument, format: ExportFormat, defaultName: string, hideStudents = false) =>
+    invoke<{ name: string; path: string } | null>("export_document", { document, format, defaultName, hideStudents }),
   /** Open a file exported in this session with its usual program. */
   openExported: (path: string) => invoke<void>("export_open", { path }),
   libraryInfo: () => invoke<LibraryInfo>("library_info"),

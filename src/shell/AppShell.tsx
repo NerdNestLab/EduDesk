@@ -6,6 +6,7 @@ import { useWorkspace } from "@/core/data/store";
 import { useSaveStatus } from "@/core/data/persist";
 import { PageErrorBoundary } from "./PageErrorBoundary";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { LockScreen } from "./LockScreen";
 import { Toasts } from "./Toasts";
 import { getModule } from "@/core/modules/registry";
 import { Sidebar } from "./Sidebar";
@@ -25,6 +26,7 @@ import { PlannedModulePage } from "@/modules/planned/PlannedModulePage";
 import { ResearchToLessonPage } from "@/modules/ai-modules/ResearchToLessonPage";
 import { TextbookToCurriculumPage } from "@/modules/ai-modules/TextbookToCurriculumPage";
 import { LessonReviewerPage } from "@/modules/ai-modules/LessonReviewerPage";
+import { StudentsPage } from "@/modules/students/StudentsPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -37,6 +39,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   "research-to-lesson": ResearchToLessonPage,
   "textbook-to-curriculum": TextbookToCurriculumPage,
   "quality-reviewer": LessonReviewerPage,
+  students: StudentsPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };
@@ -74,6 +77,7 @@ export function AppShell() {
       <CommandPalette />
       <Toasts />
       <RecoveryDialog />
+      <LockScreen />
     </div>
   );
 }

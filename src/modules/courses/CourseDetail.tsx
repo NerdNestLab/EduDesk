@@ -2,7 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import {
   Archive, ArchiveRestore, BookCopy, BookMarked, ChevronDown, ChevronRight, ClipboardCheck, Copy, FilePlus2, FileText, Layers,
-  LayoutList, ListTree, Plus, Star, Target, Library,
+  LayoutList, ListTree, Plus, Star, Target, Library, Users,
 Trash2, } from "lucide-react";
 import { moveToTrash } from "@/core/data/trash";
 import { useEffect, useMemo, useState } from "react";
@@ -17,9 +17,10 @@ import { STATUS_META } from "@/modules/dashboard/widgets";
 import { LEVEL_LABEL } from "./CoursesPage";
 import { GradesTab } from "./GradesTab";
 import { ResourcesTab } from "./ResourcesTab";
+import { CourseStudentsTab } from "@/modules/students/CourseStudentsTab";
 import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
 
-type TabId = "overview" | "curriculum" | "lessons" | "resources" | "grades";
+type TabId = "overview" | "curriculum" | "lessons" | "resources" | "students" | "grades";
 
 export function CourseDetail({ courseId }: { courseId: string }) {
   const course = useWorkspace((s) => s.courses.find((c) => c.id === courseId));
@@ -28,6 +29,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
   const pushRecent = useUI((s) => s.pushRecent);
   const gradesEnabled = useIsEnabled("assessments");
   const libraryEnabled = useIsEnabled("library");
+  const studentsEnabled = useIsEnabled("students");
   const [tab, setTab] = useState<TabId>((params?.tab as TabId) ?? (course?.isMaster ? "curriculum" : "overview"));
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
     { id: "curriculum", label: "Curriculum", icon: ListTree },
     { id: "lessons", label: "Lessons", icon: FileText },
     ...(libraryEnabled ? [{ id: "resources" as const, label: "Resources", icon: Library }] : []),
+    ...(studentsEnabled && !course.isMaster ? [{ id: "students" as const, label: "Students", icon: Users }] : []),
     ...(gradesEnabled && !course.isMaster ? [{ id: "grades" as const, label: "Grades", icon: ClipboardCheck }] : []),
   ];
 
@@ -65,6 +68,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
       {tab === "curriculum" && <CurriculumTab course={course} />}
       {tab === "lessons" && <LessonsTab course={course} />}
       {tab === "resources" && libraryEnabled && <ResourcesTab course={course} />}
+      {tab === "students" && studentsEnabled && !course.isMaster && <CourseStudentsTab course={course} />}
       {tab === "grades" && <GradesTab course={course} />}
     </div>
   );

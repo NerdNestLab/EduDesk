@@ -2,6 +2,22 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 7, Students (2026-12-18)
+
+### Added
+- **Students** (Teaching in the sidebar; turn it on in Modules). A list of all your students with search, a course filter and current / left / all; a side panel to add or edit a student (preferred name, pronouns, student number, e-mail, guardian, notes, and support and accommodations, which are marked sensitive) and choose their courses. *Add sample class lists* fills the sample courses with invented students and three weeks of registers; they go when you remove the sample data.
+- **Import a class list** from CSV, Excel (.xlsx, .xls) or OpenDocument (.ods), choosing the sheet. Columns are recognised by their headings in any order, including a single *Name* column ("Last, First" understood). Students already in EduDesk are recognised by student number, then e-mail, then exact name, and are enrolled rather than added twice. A preview lists every row and what will happen to it (add, already here, or skipped with the reason) before anything is saved.
+- **A Students tab in every course**: the class list with each student's attendance rate and participation total; *Attendance* registers (everyone starts present; mark absent, late with minutes, or excused, with notes; edit or delete earlier registers); *Groups*: random groups by size or by number of groups, *Shuffle again*, rename, add groups and move students before saving, several named groupings per course; *Participation*: pick a kind and points, then click a student to record it for today, with recent entries and totals.
+- **Privacy lock** (Settings → Privacy). Set a passphrase and EduDesk opens locked, locks again after the idle time you choose or from the lock button in the toolbar, and refuses to read student records until unlocked. A one-time recovery code is shown when you set it. The lock does not encrypt the file; Settings recommends your computer's disk encryption.
+- **Retention and erasure.** Choose how long records of students who left are kept; the Students page tells you when some are due. *Mark as left* keeps the history; *Erase* removes the student and every record about them for good (no Trash), overwrites the freed space, and by default cleans every backup on this computer too, keeping them restorable. Before erasing, EduDesk lists lessons, notes and to-dos where the name is still written, without changing your text.
+- **Student names stay out of exports and AI.** Exported lessons (an option, on by default), calendars and CSV lists replace your students' names, numbers and e-mail addresses with "[student]". A class list exported on purpose includes names plus only the fields you tick, with a warning for sensitive ones. Student names, numbers, e-mails and guardian names are replaced with placeholders before any AI request leaves the computer.
+
+### Changed
+- Database schema v9 (`0009_students.sql`): `students`, `enrollments`, `student_groups`, `group_members`, `attendance_sessions`, `attendance_records`, `participation`. Upgrading takes a `pre_migration` backup first (tested on a copy of a v3 workspace, upgraded to v9 in one go).
+
+### Fixed
+- Dates without a time (registers, deadlines, calendar days) could show one day early west of Greenwich, because they were read as midnight UTC.
+
 ## Unreleased: Milestone 6, AI Modules (2026-12-18)
 
 ### Added

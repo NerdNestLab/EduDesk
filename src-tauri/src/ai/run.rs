@@ -208,7 +208,10 @@ pub fn prepare(
         req.allow_student_data,
     );
 
-    let redactor = Redactor::new(&store::private_terms(conn)?);
+    // The teacher's private list and every student's name, number and e-mail.
+    let mut terms = store::private_terms(conn)?;
+    terms.extend(crate::students::private_terms(conn)?);
+    let redactor = Redactor::new(&terms);
     let mut st = RedactState::default();
     let mut messages: Vec<(Role, String)> = Vec::new();
     let skip = req.history.len().saturating_sub(MAX_HISTORY_TURNS);

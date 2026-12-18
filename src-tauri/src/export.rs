@@ -76,6 +76,37 @@ pub struct Document {
     pub paper: Paper,
 }
 
+impl Document {
+    /// Every piece of text in the document, for hiding student names before rendering.
+    pub fn texts_mut(&mut self) -> Vec<&mut String> {
+        let mut out: Vec<&mut String> = vec![&mut self.title];
+        if let Some(s) = &mut self.subtitle {
+            out.push(s);
+        }
+        for (_, v) in &mut self.meta {
+            out.push(v);
+        }
+        for b in &mut self.blocks {
+            match b {
+                Block::Heading { text, .. } => out.push(text),
+                Block::Paragraph { runs } => out.extend(runs.iter_mut().map(|r| &mut r.text)),
+                Block::List { items, .. } => {
+                    for item in items {
+                        out.extend(item.iter_mut().map(|r| &mut r.text));
+                    }
+                }
+                Block::Table { header, rows, .. } => {
+                    out.extend(header.iter_mut());
+                    for row in rows {
+                        out.extend(row.iter_mut());
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Fonts tried in order: Word's default and its metric twin first, then common sans fonts,
 /// then the serif font that is always built in.
 const FONTS: &[&str] = &[
