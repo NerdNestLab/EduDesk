@@ -5,6 +5,7 @@ mod backup;
 mod citation;
 mod commands;
 mod db;
+mod documents;
 mod error;
 mod export;
 mod extract;
@@ -332,6 +333,22 @@ pub fn run() {
             gradebook::commands::gradebook_add_sample,
             gradebook::commands::gradebook_averages,
             gradebook::commands::gradebook_export,
+            documents::commands::documents_list,
+            documents::commands::document_get,
+            documents::commands::document_create,
+            documents::commands::document_save,
+            documents::commands::document_duplicate,
+            documents::commands::document_versions,
+            documents::commands::document_version_save,
+            documents::commands::document_version_restore,
+            documents::commands::document_version_delete,
+            documents::commands::documents_add_samples,
+            documents::commands::document_image_pick,
+            documents::commands::document_image_add,
+            documents::commands::document_image_from_resource,
+            documents::commands::document_import_pptx,
+            documents::commands::document_open_original,
+            documents::commands::document_export,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

@@ -47,6 +47,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0011_gradebook",
         include_str!("../migrations/0011_gradebook.sql"),
     ),
+    (
+        "0012_documents",
+        include_str!("../migrations/0012_documents.sql"),
+    ),
 ];
 
 /// The first `n` migrations, for tests that start from an older schema.

@@ -19,10 +19,10 @@ use crate::search::{self, Hit};
 use crate::state::AppState;
 use crate::trash::{self, TrashItem};
 
-type St<'a> = State<'a, Arc<AppState>>;
+pub(crate) type St<'a> = State<'a, Arc<AppState>>;
 
 /// Run blocking work (file copies, VACUUM) off the async runtime.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     st: &St<'_>,
     f: impl FnOnce(&AppState) -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
@@ -462,7 +462,7 @@ pub(crate) fn write_replacing(path: &std::path::Path, bytes: &[u8]) -> AppResult
     Ok(())
 }
 
-fn file_name(path: &std::path::Path) -> String {
+pub(crate) fn file_name(path: &std::path::Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()

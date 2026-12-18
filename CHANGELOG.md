@@ -2,6 +2,30 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 10, Documents & Presentations (2026-12-18)
+
+### Added
+- **Documents & Presentations** (Create in the sidebar): slide decks, handouts, worksheets and other printables, per course or shared. *Add samples* gives the first sample course a presentation and an exit-ticket worksheet.
+- **Slide editor**: a slide list (drag to reorder, Alt+↑/↓, Delete, Ctrl+M new slide, Ctrl+D duplicate), the slide itself (click a box to edit it) and a panel with the layout, each box's text, bullets or numbers, bold and italic, pictures and *Hide this slide*. Ten layouts and six themes (Clean, Night, Chalkboard, Warm, Academic, High contrast). Text is typed one line per point, Tab to indent; a box with too much text shrinks it to fit, and says so. Speaker notes under each slide. Undo and Redo (Ctrl+Z / Ctrl+Y). Changing the layout keeps all text.
+- **Pictures** from a file, from the Library, or pasted with Ctrl+V; *Show all of it* or *Fill the box (crop)*; a description for screen readers.
+- **Present** (F5): full screen, hidden slides skipped, arrows, Space, click; Esc ends.
+- **Export** as PowerPoint (.pptx) with real layouts and placeholders, speaker notes (optional) and hidden slides, which opens in PowerPoint, Google Slides and Keynote; or as PDF: slides, a six-per-page handout, or speaker notes. *Hide student names* is on by default.
+- **Import PowerPoint** (.pptx): titles, text, levels, bold and italic, speaker notes, pictures and hidden slides come in; a report lists what changed (the design replaced by a theme, tables turned into text, charts, SmartArt, video and animations left out…). The original file is kept and can be opened from the deck.
+- **From a lesson**: *Create presentation* and *Create handout* on a lesson draft one from its objectives, timeline and sections, without AI. A deck's *Make a notes handout* gives students its points with lines to write on.
+- **Handouts and worksheets**: headings, paragraphs, lists (1., A., •), tables, answer lines and page breaks; A4 or US Letter; PDF or Word.
+- **Versions**: save a named version and go back to it; restoring keeps the current state as a version first. Documents go to the Trash and come back.
+
+### Changed
+- Database schema v12 (`0012_documents.sql`): `documents`, `slides`, `document_versions`, `document_media`. Upgrading takes a `pre_migration` backup first.
+- *Remove unused files* keeps pictures used by documents and imported originals. Removing sample data removes sample documents.
+- The Modules page lists Documents & Presentations as a preview module.
+
+### Fixed (found while testing on a copy of real data)
+- List thumbnails were a fixed width and left a dark strip in wide cards.
+- A document card's menu only appeared on hover (unreachable on touch screens).
+- The version name box was not focused when Versions opened.
+- The sample worksheet printed its title twice.
+
 ## Unreleased: Milestone 9, Gradebook (2026-12-18)
 
 ### Added

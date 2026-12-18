@@ -28,6 +28,7 @@ import { TextbookToCurriculumPage } from "@/modules/ai-modules/TextbookToCurricu
 import { LessonReviewerPage } from "@/modules/ai-modules/LessonReviewerPage";
 import { StudentsPage } from "@/modules/students/StudentsPage";
 import { AssessmentsPage } from "@/modules/assessments/AssessmentsPage";
+import { DocumentsPage } from "@/modules/documents/DocumentsPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -42,6 +43,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   "quality-reviewer": LessonReviewerPage,
   students: StudentsPage,
   assessments: AssessmentsPage,
+  documents: DocumentsPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

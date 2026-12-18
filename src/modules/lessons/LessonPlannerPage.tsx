@@ -17,6 +17,7 @@ import { formatDate } from "@/core/util/format";
 import { STATUS_META } from "@/modules/dashboard/widgets";
 import { showToast } from "@/shell/Toasts";
 import { ExportLessonDialog } from "./ExportLessonDialog";
+import { NewDocumentDialog } from "@/modules/documents/NewDocumentDialog";
 import { LessonReferences } from "./LessonReferences";
 import { LessonTimeline } from "./LessonTimeline";
 import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
@@ -193,6 +194,8 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const libraryOn = useUI((s) => s.enabledModules.includes("library"));
   const [exporting, setExporting] = useState(false);
   const reviewerOn = useUI((s) => s.enabledModules.includes("quality-reviewer"));
+  const documentsOn = useUI((s) => s.enabledModules.includes("documents"));
+  const [making, setMaking] = useState<"presentation" | "handout" | null>(null);
   // Where the cursor was last in the lesson text: citations are inserted there.
   const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
   const [citeKey, setCiteKey] = useState<keyof LessonSections>("content");
@@ -231,10 +234,14 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
         { id: "export", label: "Export as PDF or Word", icon: FileDown, onClick: () => setExporting(true) },
+        ...(documentsOn ? [
+          { id: "deck", label: "Create presentation", icon: Presentation, onClick: () => setMaking("presentation") },
+          { id: "handout", label: "Create handout", icon: FileText, onClick: () => setMaking("handout") },
+        ] : []),
         ...(reviewerOn ? [{ id: "review", label: "Review this lesson", icon: BadgeCheck, onClick: () => navigate("quality-reviewer", { lessonId }) }] : []),
       ] : [],
     },
-    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo, reviewerOn],
+    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo, reviewerOn, documentsOn],
   );
 
   // Ctrl+Z / Ctrl+Y outside text fields (text fields keep their native undo).
@@ -425,6 +432,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         </div>
       </div>
       {exporting && <ExportLessonDialog lesson={lesson} onClose={() => setExporting(false)} />}
+      {making && <NewDocumentDialog kind={making} courseId={lesson.courseId} lessonId={lesson.id} onClose={() => setMaking(null)} onCreated={(d) => navigate("documents", { id: d.meta.id })} />}
     </div>
   );
 }

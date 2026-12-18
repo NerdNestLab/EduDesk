@@ -1,0 +1,11 @@
+{
+  "_comment": "Slide themes shared by the editor and the PPTX/PDF exports. Colours are RRGGBB without '#'. Fonts are ones Office, Google Slides and Keynote all have or substitute well.",
+  "themes": [
+    { "id": "clean", "name": "Clean", "dark": false, "background": "FFFFFF", "text": "1F2937", "heading": "0F3D6E", "accent": "2563EB", "muted": "6B7280", "headingFont": "Calibri", "bodyFont": "Calibri" },
+    { "id": "dark", "name": "Night", "dark": true, "background": "0F1B33", "text": "E5E7EB", "heading": "FFFFFF", "accent": "60A5FA", "muted": "9CA3AF", "headingFont": "Calibri", "bodyFont": "Calibri" },
+    { "id": "chalkboard", "name": "Chalkboard", "dark": true, "background": "1E3B2F", "text": "F1F5EE", "heading": "FDF6D8", "accent": "F2C14E", "muted": "B8C7BC", "headingFont": "Trebuchet MS", "bodyFont": "Trebuchet MS" },
+    { "id": "warm", "name": "Warm", "dark": false, "background": "FBF6EE", "text": "3B2F2A", "heading": "9A3412", "accent": "EA580C", "muted": "8A7B70", "headingFont": "Georgia", "bodyFont": "Verdana" },
+    { "id": "academic", "name": "Academic", "dark": false, "background": "FFFFFF", "text": "222222", "heading": "7A1F2B", "accent": "7A1F2B", "muted": "666666", "headingFont": "Georgia", "bodyFont": "Georgia" },
+    { "id": "contrast", "name": "High contrast", "dark": true, "background": "000000", "text": "FFFFFF", "heading": "FFE34D", "accent": "FFE34D", "muted": "D4D4D4", "headingFont": "Arial", "bodyFont": "Arial" }
+  ]
+}

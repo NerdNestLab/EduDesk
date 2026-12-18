@@ -1,0 +1,77 @@
+{
+  "_comment": "Slide layouts shared by the editor (TypeScript) and the PPTX and PDF exports (Rust, include_str!). The stage is 960 x 540 pt (16:9; 1 pt = 12700 EMU). sizes = font size in pt for list levels 0-4. ph = the PowerPoint placeholder type; idx = its index.",
+  "layouts": [
+    {
+      "id": "title", "name": "Title", "pptType": "title",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "ctrTitle", "idx": 0, "x": 80, "y": 150, "w": 800, "h": 150, "sizes": [44, 40, 36, 32, 28], "anchor": "b", "align": "ctr", "bold": true, "list": "none", "role": "title" },
+        { "name": "subtitle", "kind": "text", "ph": "subTitle", "idx": 1, "x": 80, "y": 318, "w": 800, "h": 90, "sizes": [24, 22, 20, 18, 18], "anchor": "t", "align": "ctr", "list": "none", "role": "body" }
+      ]
+    },
+    {
+      "id": "section", "name": "Section header", "pptType": "secHead",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 72, "y": 170, "w": 816, "h": 130, "sizes": [40, 36, 32, 28, 28], "anchor": "b", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "subtitle", "kind": "text", "ph": "body", "idx": 1, "x": 72, "y": 316, "w": 816, "h": 80, "sizes": [22, 20, 18, 18, 18], "anchor": "t", "align": "l", "list": "none", "role": "body", "muted": true }
+      ]
+    },
+    {
+      "id": "title_content", "name": "Title and content", "pptType": "obj",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 28, "w": 864, "h": 72, "sizes": [32, 30, 28, 26, 26], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "body", "kind": "text", "ph": "body", "idx": 1, "x": 48, "y": 112, "w": 864, "h": 396, "sizes": [24, 20, 18, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" }
+      ]
+    },
+    {
+      "id": "two_content", "name": "Two columns", "pptType": "twoObj",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 28, "w": 864, "h": 72, "sizes": [32, 30, 28, 26, 26], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "body", "kind": "text", "ph": "body", "idx": 1, "x": 48, "y": 112, "w": 420, "h": 396, "sizes": [22, 20, 18, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" },
+        { "name": "body2", "kind": "text", "ph": "body", "idx": 2, "x": 492, "y": 112, "w": 420, "h": 396, "sizes": [22, 20, 18, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" }
+      ]
+    },
+    {
+      "id": "comparison", "name": "Comparison", "pptType": "twoTxTwoObj",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 28, "w": 864, "h": 72, "sizes": [32, 30, 28, 26, 26], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "head", "kind": "text", "ph": "body", "idx": 1, "x": 48, "y": 110, "w": 420, "h": 46, "sizes": [22, 20, 18, 18, 18], "anchor": "b", "align": "l", "bold": true, "list": "none", "role": "head", "accent": true },
+        { "name": "body", "kind": "text", "ph": "body", "idx": 2, "x": 48, "y": 164, "w": 420, "h": 344, "sizes": [20, 18, 16, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" },
+        { "name": "head2", "kind": "text", "ph": "body", "idx": 3, "x": 492, "y": 110, "w": 420, "h": 46, "sizes": [22, 20, 18, 18, 18], "anchor": "b", "align": "l", "bold": true, "list": "none", "role": "head", "accent": true },
+        { "name": "body2", "kind": "text", "ph": "body", "idx": 4, "x": 492, "y": 164, "w": 420, "h": 344, "sizes": [20, 18, 16, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" }
+      ]
+    },
+    {
+      "id": "content_image", "name": "Text and picture", "pptType": "cust",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 28, "w": 864, "h": 72, "sizes": [32, 30, 28, 26, 26], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "body", "kind": "text", "ph": "body", "idx": 1, "x": 48, "y": 112, "w": 420, "h": 396, "sizes": [22, 20, 18, 16, 16], "anchor": "t", "align": "l", "list": "bullet", "role": "body" },
+        { "name": "image", "kind": "image", "ph": "pic", "idx": 2, "x": 492, "y": 112, "w": 420, "h": 396, "sizes": [18, 18, 18, 18, 18], "anchor": "ctr", "align": "ctr", "list": "none", "role": "image" }
+      ]
+    },
+    {
+      "id": "image_caption", "name": "Picture with caption", "pptType": "picTx",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 24, "w": 864, "h": 60, "sizes": [30, 28, 26, 24, 24], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" },
+        { "name": "image", "kind": "image", "ph": "pic", "idx": 1, "x": 48, "y": 92, "w": 864, "h": 352, "sizes": [18, 18, 18, 18, 18], "anchor": "ctr", "align": "ctr", "list": "none", "role": "image" },
+        { "name": "caption", "kind": "text", "ph": "body", "idx": 2, "x": 48, "y": 452, "w": 864, "h": 60, "sizes": [18, 16, 16, 14, 14], "anchor": "t", "align": "ctr", "list": "none", "role": "body", "muted": true }
+      ]
+    },
+    {
+      "id": "title_only", "name": "Title only", "pptType": "titleOnly",
+      "slots": [
+        { "name": "title", "kind": "text", "ph": "title", "idx": 0, "x": 48, "y": 28, "w": 864, "h": 72, "sizes": [32, 30, 28, 26, 26], "anchor": "ctr", "align": "l", "bold": true, "list": "none", "role": "title" }
+      ]
+    },
+    {
+      "id": "quote", "name": "Quotation", "pptType": "cust",
+      "slots": [
+        { "name": "quote", "kind": "text", "ph": "body", "idx": 1, "x": 120, "y": 110, "w": 720, "h": 250, "sizes": [32, 28, 26, 24, 24], "anchor": "ctr", "align": "ctr", "italic": true, "list": "none", "role": "body" },
+        { "name": "attribution", "kind": "text", "ph": "body", "idx": 2, "x": 120, "y": 372, "w": 720, "h": 56, "sizes": [20, 18, 18, 16, 16], "anchor": "t", "align": "r", "list": "none", "role": "body", "muted": true }
+      ]
+    },
+    {
+      "id": "blank", "name": "Blank", "pptType": "blank",
+      "slots": []
+    }
+  ]
+}
