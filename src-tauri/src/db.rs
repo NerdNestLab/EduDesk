@@ -22,6 +22,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_calendar",
         include_str!("../migrations/0004_calendar.sql"),
     ),
+    (
+        "0005_resources",
+        include_str!("../migrations/0005_resources.sql"),
+    ),
 ];
 
 /// Schema version this build understands.

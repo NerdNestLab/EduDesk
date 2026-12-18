@@ -129,6 +129,18 @@ Exit criteria (docs/08): lessons scheduled on the calendar show on the Dashboard
 
 Not in this milestone: two-way Google / Outlook sync, automatic schedules (Auto-Planner, phase 5), deleting academic years and terms (courses point at them; needs a decision on what happens to their courses).
 
+### 9.3.4 Milestone 3 Resources & Files status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0003-resources-files-citations.md`):
+- **Migration 0005** (`0005_resources.sql`): `file_blobs` (content-addressed by SHA-256, extracted text and its status), `resources` (kind, course, file, URL, DOI, CSL-JSON citation, notes), `tags` / `resource_tags`, `collections` / `collection_items`, `lesson_resources` (with locator). Tested on a copy of the real workspace (v3 → v5, `pre_migration` backup taken).
+- **Rust**: `library.rs` (file store, folder walk, import with progress / cancel / duplicates, read-only open copies, unused-file clean-up), `extract.rs` (PDF, OOXML, OpenDocument, HTML, RTF, text), `citation.rs` (DOI content negotiation and page meta tags via `ureq`, `offline` error). Search and Trash cover resources. Commands: `library_info`, `resources_import`, `resources_import_cancel`, `resource_open`, `resource_text`, `citation_lookup`, `open_url`. Asset protocol scoped to `<data>/files` for previews.
+- **Frontend**: `src/core/library/cite.ts` (APA 7 / MLA 9 references, in-text citations, reference lists), `src/modules/library/` (Library page, detail panel with previews and citation editor, Add reference dialog), lesson *References & materials* card with *Cite*, course *Resources* tab.
+- Tests: 50 Rust (plus an ignored live lookup test, run against doi.org), 60 vitest. Clippy and `tsc` clean. Checked in the desktop app on a copy of the real workspace: import of a folder of 502 files (500 added, 2 duplicates recognised, hidden files skipped) in about ten seconds with pages still switchable; text searchable right after; image, PDF and text previews; DOI lookup; an unreachable address falls back to manual entry. Lesson citing checked in the browser preview.
+
+Exit criteria (docs/08): importing 500 files does not block the UI ✔; DOI lookup works, and offline it degrades to manual entry ✔.
+
+Not in this milestone: OCR for scanned PDFs; citation styles other than APA and MLA; Zotero / BibTeX / RIS import and export (planned with Import/Export in M4); citations in exported documents (M4); a "replace file with new version" action.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |
@@ -141,9 +153,9 @@ Not in this milestone: two-way Google / Outlook sync, automatic schedules (Auto-
 | 6 | Rich-text storage format | ProseMirror JSON plus a `content_text` shadow (recommended). Markdown export comes via a TipTap serializer in M4. |
 | 7 | Custom title bar (toolbar merged into the title bar) | Defer to after M1; native decorations first, because of macOS traffic lights and Linux window managers. |
 | 8 | Encryption at rest for student data | Decide in P4: optional SQLCipher (`bundled-sqlcipher`, migrated via `sqlcipher_export`) plus an app passphrase. |
-| 9 | PDF engine | Typst (embedded) for exports; pdfium versus `lopdf` for text extraction (pdfium is more accurate but needs a bundled binary). Decide in P2. |
+| 9 | PDF engine | Typst (embedded) for exports. Text extraction: **decided in M3**, `pdf-extract` (pure Rust, no bundled binary); pdfium stays an option for difficult PDFs (ADR 0003 §3). |
 | 10 | Grade grid component | TanStack Table + virtual (recommended, accessible) versus Glide Data Grid (canvas, faster, weaker a11y). Decide in P4. |
-| 11 | Citation rendering | Store CSL-JSON; render with `citation-js` (webview) or `hayagriva` (Rust/Typst). Decide in M3. |
+| 11 | Citation rendering | **Decided in M3**: store CSL-JSON, format APA 7 / MLA 9 with EduDesk's own tested formatter; `hayagriva` or citeproc if more styles are needed (ADR 0003 §4). |
 | 12 | Code signing (Windows SmartScreen, macOS notarization) | Needed before public release; budget for certificates in P6, unsigned builds until then. |
 | 13 | Scope creep from 23 modules | Strict phase gates; planned modules exist only as catalog entries and status cards until their milestone. |
 

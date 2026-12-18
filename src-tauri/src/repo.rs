@@ -204,7 +204,92 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
         events,
         holidays,
         deadlines,
+        resources: load_resources(conn)?,
+        collections: load_collections(conn)?,
     })
+}
+
+/// Live resources (not trashed) with their file, tags and collections.
+pub fn load_resources(conn: &Connection) -> AppResult<Vec<Resource>> {
+    let mut tags: HashMap<String, Vec<String>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT rt.resource_id, t.name FROM resource_tags rt JOIN tags t ON t.id = rt.tag_id ORDER BY t.name COLLATE NOCASE")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+    {
+        let (id, name) = row?;
+        tags.entry(id).or_default().push(name);
+    }
+    let mut collections: HashMap<String, Vec<String>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT resource_id, collection_id FROM collection_items ORDER BY collection_id")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+    {
+        let (id, col) = row?;
+        collections.entry(id).or_default().push(col);
+    }
+    let rows = conn
+        .prepare(
+            "SELECT r.id, r.title, r.kind, r.course_id, r.blob_sha256, b.size_bytes, b.ext, b.mime, b.text_status,
+                    r.original_name, r.url, r.doi, r.csl_json, r.notes, r.created_at, r.updated_at
+             FROM resources r LEFT JOIN file_blobs b ON b.sha256 = r.blob_sha256
+             WHERE r.deleted_at IS NULL ORDER BY r.created_at DESC, r.id",
+        )?
+        .query_map([], |r| {
+            let sha: Option<String> = r.get(4)?;
+            let csl: Option<String> = r.get(12)?;
+            Ok((
+                Resource {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    kind: r.get(2)?,
+                    course_id: r.get(3)?,
+                    blob: match sha {
+                        Some(sha256) => Some(BlobInfo {
+                            sha256,
+                            size_bytes: r.get(5)?,
+                            ext: r.get(6)?,
+                            mime: r.get(7)?,
+                            text_status: r.get(8)?,
+                        }),
+                        None => None,
+                    },
+                    original_name: r.get(9)?,
+                    url: r.get(10)?,
+                    doi: r.get(11)?,
+                    citation: None,
+                    notes: r.get(13)?,
+                    tags: Vec::new(),
+                    collection_ids: Vec::new(),
+                    created_at: r.get(14)?,
+                    updated_at: r.get(15)?,
+                },
+                csl,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter()
+        .map(|(mut res, csl)| {
+            res.citation = csl.map(|c| serde_json::from_str(&c)).transpose()?;
+            res.tags = tags.remove(&res.id).unwrap_or_default();
+            res.collection_ids = collections.remove(&res.id).unwrap_or_default();
+            Ok(res)
+        })
+        .collect()
+}
+
+fn load_collections(conn: &Connection) -> AppResult<Vec<Collection>> {
+    Ok(conn
+        .prepare(
+            "SELECT id, name, position FROM collections ORDER BY position, name COLLATE NOCASE",
+        )?
+        .query_map([], |r| {
+            Ok(Collection {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                position: r.get(2)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?)
 }
 
 /// Live events: not trashed, of a live course (or none), and not part of a trashed series.
@@ -246,6 +331,18 @@ fn load_events(conn: &Connection) -> AppResult<Vec<CalendarEvent>> {
 }
 
 fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
+    // Links to trashed resources are kept (restoring the resource brings them back); the UI
+    // shows only resources it knows.
+    let mut refs: HashMap<String, Vec<LessonResource>> = HashMap::new();
+    for row in conn
+        .prepare("SELECT lesson_id, resource_id, locator FROM lesson_resources ORDER BY lesson_id, position")?
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, LessonResource { resource_id: r.get(1)?, locator: r.get(2)? }))
+        })?
+    {
+        let (lesson_id, lr) = row?;
+        refs.entry(lesson_id).or_default().push(lr);
+    }
     let mut objectives: HashMap<String, Vec<Objective>> = HashMap::new();
     for row in conn
         .prepare("SELECT lesson_id, id, text, bloom_level, outcome_id FROM lesson_objectives ORDER BY lesson_id, position, id")?
@@ -323,6 +420,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
                 objectives: Vec::new(),
                 components: Vec::new(),
                 sections: LessonSections::default(),
+                resources: Vec::new(),
                 updated_at: r.get(9)?,
             })
         })?
@@ -332,6 +430,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
             l.objectives = objectives.remove(&l.id).unwrap_or_default();
             l.components = components.remove(&l.id).unwrap_or_default();
             l.sections = sections.remove(&l.id).unwrap_or_default();
+            l.resources = refs.remove(&l.id).unwrap_or_default();
             l
         })
         .collect();
@@ -427,7 +526,8 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
              OR EXISTS (SELECT 1 FROM terms WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM calendar_events WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM holidays WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)",
+             OR EXISTS (SELECT 1 FROM deadlines WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM resources WHERE is_sample = 1)",
         [],
         |r| r.get(0),
     )?)
@@ -472,6 +572,11 @@ pub fn apply_ops(conn: &mut Connection, ops: &[Op]) -> AppResult<()> {
                 Op::UpsertDeadline { deadline } => upsert_deadline(tx, deadline)?,
                 Op::UpsertEvent { event } => upsert_event(tx, event)?,
                 Op::UpsertHoliday { holiday } => upsert_holiday(tx, holiday)?,
+                Op::UpsertResource { resource } => upsert_resource(tx, resource)?,
+                Op::UpsertCollection { collection } => upsert_collection(tx, collection)?,
+                Op::DeleteCollection { id } => {
+                    tx.execute("DELETE FROM collections WHERE id = ?1", [id])?;
+                }
             }
             if let Some((kind, id)) = op.search_target() {
                 search::reindex(tx, kind, id)?;
@@ -757,6 +862,172 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
             params![l.id, kind, title, l.sections.get(kind), i as i64, ts],
         )?;
     }
+
+    // Resources used or cited, in order. A resource deleted for good in the meantime is dropped
+    // (the window may still list it), so the lesson itself always saves.
+    tx.execute("DELETE FROM lesson_resources WHERE lesson_id = ?1", [&l.id])?;
+    for (i, r) in l.resources.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO lesson_resources (lesson_id, resource_id, position, locator)
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM resources WHERE id = ?2)
+             ON CONFLICT(lesson_id, resource_id) DO NOTHING",
+            params![l.id, r.resource_id, i as i64, r.locator.trim()],
+        )?;
+    }
+    Ok(())
+}
+
+pub const RESOURCE_KINDS: &[&str] = &[
+    "document",
+    "slides",
+    "spreadsheet",
+    "image",
+    "audio",
+    "video",
+    "article",
+    "book",
+    "chapter",
+    "webpage",
+    "link",
+    "other",
+];
+
+/// Normalise a DOI: lower-case, without `https://doi.org/` or `doi:`. None if it is not one.
+pub fn normalize_doi(input: &str) -> Option<String> {
+    let s = input.trim();
+    let start = s.find("10.")?;
+    let doi = s[start..]
+        .trim_end_matches(['.', ',', ';', ')'])
+        .to_lowercase();
+    let (prefix, suffix) = doi.split_once('/')?;
+    let ok = prefix.len() > 3
+        && prefix[3..].chars().all(|c| c.is_ascii_digit() || c == '.')
+        && !suffix.is_empty()
+        && !suffix.chars().any(char::is_whitespace);
+    ok.then_some(doi)
+}
+
+pub fn upsert_resource(tx: &Transaction, r: &Resource) -> AppResult<()> {
+    if r.title.trim().is_empty() {
+        return invalid("A resource needs a title.");
+    }
+    if !RESOURCE_KINDS.contains(&r.kind.as_str()) {
+        return invalid(format!("unknown resource kind {}", r.kind));
+    }
+    if let Some(u) = &r.url
+        && !u.is_empty()
+        && !(u.starts_with("http://") || u.starts_with("https://"))
+    {
+        return invalid("Web addresses must start with http:// or https://.");
+    }
+    let doi = match r.doi.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(d) => Some(normalize_doi(d).ok_or_else(|| {
+            crate::error::AppError::Validation(format!("{d} is not a DOI (they start with 10.)"))
+        })?),
+    };
+    if let Some(c) = &r.citation
+        && !c.is_object()
+    {
+        return invalid("A citation must be a CSL-JSON object.");
+    }
+    let sha = r.blob.as_ref().map(|b| b.sha256.as_str());
+    // The file of an existing resource cannot be swapped by the UI; it comes from importing.
+    let current: Option<Option<String>> = tx
+        .query_row(
+            "SELECT blob_sha256 FROM resources WHERE id = ?1",
+            [&r.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(cur) = &current
+        && cur.as_deref() != sha
+    {
+        return invalid("The stored file of a resource cannot be changed.");
+    }
+    if current.is_none()
+        && let Some(sha) = sha
+        && !tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)",
+            [sha],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return invalid("That file is not in the library store.");
+    }
+    let empty_none = |o: &Option<String>| {
+        o.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    tx.execute(
+        "INSERT INTO resources (id, title, kind, course_id, blob_sha256, original_name, url, doi, csl_json, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, kind = excluded.kind, course_id = excluded.course_id,
+           url = excluded.url, doi = excluded.doi, csl_json = excluded.csl_json, notes = excluded.notes,
+           updated_at = excluded.updated_at",
+        params![
+            r.id,
+            r.title.trim(),
+            r.kind,
+            r.course_id,
+            sha,
+            r.original_name,
+            empty_none(&r.url),
+            doi,
+            r.citation.as_ref().map(serde_json::to_string).transpose()?,
+            r.notes,
+            now()
+        ],
+    )?;
+
+    // Tags by name (case-insensitive); unused tags disappear.
+    tx.execute("DELETE FROM resource_tags WHERE resource_id = ?1", [&r.id])?;
+    for name in &r.tags {
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO tags (id, name) VALUES ('tag_' || lower(hex(randomblob(8))), ?1) ON CONFLICT(name) DO NOTHING",
+            [name],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO resource_tags (resource_id, tag_id) SELECT ?1, id FROM tags WHERE name = ?2",
+            params![r.id, name],
+        )?;
+    }
+    tx.execute(
+        "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
+        [],
+    )?;
+
+    tx.execute(
+        "DELETE FROM collection_items WHERE resource_id = ?1",
+        [&r.id],
+    )?;
+    for c in &r.collection_ids {
+        if !exists(tx, "collections", c)? {
+            return invalid(format!("collection {c} does not exist"));
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO collection_items (collection_id, resource_id) VALUES (?1, ?2)",
+            params![c, r.id],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn upsert_collection(tx: &Transaction, c: &Collection) -> AppResult<()> {
+    if c.name.trim().is_empty() {
+        return invalid("A collection needs a name.");
+    }
+    tx.execute(
+        "INSERT INTO collections (id, name, position, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position, updated_at = excluded.updated_at",
+        params![c.id, c.name.trim(), c.position, now()],
+    )?;
     Ok(())
 }
 
@@ -942,6 +1213,22 @@ pub fn import(
             }
             upsert_chapter(tx, ch)?;
         }
+        // Resources before lessons, which cite them.
+        for c in &data.collections {
+            if exists(tx, "collections", &c.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_collection(tx, c)?;
+        }
+        for r in &data.resources {
+            if exists(tx, "resources", &r.id)? {
+                rep.skipped += 1;
+                continue;
+            }
+            upsert_resource(tx, r)?;
+            flag("resources", &r.id)?;
+        }
         for l in &data.lessons {
             if exists(tx, "curriculum_nodes", &l.id)? {
                 rep.skipped += 1;
@@ -989,6 +1276,12 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
         n += tx.execute("DELETE FROM calendar_events WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM holidays WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM deadlines WHERE is_sample = 1", [])?;
+        // Sample resources carry no stored files, so nothing is left behind on disk.
+        n += tx.execute("DELETE FROM resources WHERE is_sample = 1", [])?;
+        tx.execute(
+            "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
+            [],
+        )?;
         n += tx.execute(
             "DELETE FROM terms WHERE is_sample = 1 AND NOT EXISTS (SELECT 1 FROM courses WHERE term_id = terms.id)",
             [],
@@ -1152,6 +1445,37 @@ pub(crate) mod tests {
                 due: "2026-10-01T09:00:00.000Z".into(),
                 done: false,
             }],
+            resources: vec![resource("r1")],
+            collections: vec![Collection {
+                id: "col1".into(),
+                name: "Readings".into(),
+                position: 0,
+            }],
+        }
+    }
+
+    pub fn resource(id: &str) -> Resource {
+        Resource {
+            id: id.into(),
+            title: "A programmable dual-RNA-guided DNA endonuclease".into(),
+            kind: "article".into(),
+            course_id: Some("c1".into()),
+            blob: None,
+            original_name: None,
+            url: None,
+            doi: Some("10.1126/science.1225829".into()),
+            citation: Some(serde_json::json!({
+                "type": "article-journal",
+                "title": "A programmable dual-RNA-guided DNA endonuclease",
+                "author": [{"family": "Jinek", "given": "Martin"}, {"family": "Doudna", "given": "Jennifer A."}],
+                "container-title": "Science",
+                "issued": {"date-parts": [[2012]]}
+            })),
+            notes: "Key CRISPR paper".into(),
+            tags: vec!["CRISPR".into(), "genome editing".into()],
+            collection_ids: vec!["col1".into()],
+            created_at: String::new(),
+            updated_at: String::new(),
         }
     }
 
@@ -1211,6 +1535,14 @@ pub(crate) mod tests {
                 introduction: "Hook".into(),
                 ..Default::default()
             },
+            resources: if id == "l1" {
+                vec![LessonResource {
+                    resource_id: "r1".into(),
+                    locator: "p. 817".into(),
+                }]
+            } else {
+                Vec::new()
+            },
             updated_at: String::new(),
         }
     }
@@ -1224,6 +1556,10 @@ pub(crate) mod tests {
         }
         for e in &mut d.events {
             e.updated_at.clear();
+        }
+        for r in &mut d.resources {
+            r.created_at.clear();
+            r.updated_at.clear();
         }
         d
     }
@@ -1479,6 +1815,146 @@ pub(crate) mod tests {
         assert_eq!(data.events.len(), 2);
         assert_eq!(data.events[0].exdates, vec!["2026-09-14", "2026-09-21"]);
         assert_eq!(data.events[1].series_id.as_deref(), Some("e1"));
+    }
+
+    #[test]
+    fn resources_keep_tags_collections_and_lesson_references() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        let data = load_data(&conn).unwrap();
+        let r = &data.resources[0];
+        assert_eq!(r.tags, vec!["CRISPR", "genome editing"]);
+        assert_eq!(r.collection_ids, vec!["col1"]);
+        assert_eq!(data.lessons[0].resources[0].locator, "p. 817");
+
+        // Tags are matched by name whatever the case, and unused ones disappear.
+        let mut r2 = resource("r2");
+        r2.tags = vec!["crispr".into()];
+        r2.doi = Some("https://doi.org/10.1038/171737A0".into());
+        let mut r1 = r.clone();
+        r1.tags = vec!["CRISPR".into()];
+        apply_ops(
+            &mut conn,
+            &[
+                Op::UpsertResource { resource: r2 },
+                Op::UpsertResource { resource: r1 },
+            ],
+        )
+        .unwrap();
+        let tags: Vec<String> = conn
+            .prepare("SELECT name FROM tags")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tags, vec!["CRISPR"]);
+        let data = load_data(&conn).unwrap();
+        let r2 = data.resources.iter().find(|r| r.id == "r2").unwrap();
+        assert_eq!(
+            r2.doi.as_deref(),
+            Some("10.1038/171737a0"),
+            "DOIs are normalised"
+        );
+        assert_eq!(r2.tags, vec!["CRISPR"]);
+
+        // Deleting a collection keeps its resources.
+        apply_ops(&mut conn, &[Op::DeleteCollection { id: "col1".into() }]).unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.resources.len(), 2);
+        assert!(data.resources.iter().all(|r| r.collection_ids.is_empty()));
+
+        // Trashing a resource hides it but keeps the lesson's reference for the restore.
+        crate::trash::move_to_trash(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        let data = load_data(&conn).unwrap();
+        assert_eq!(data.resources.len(), 1);
+        assert_eq!(data.lessons[0].resources.len(), 1);
+        assert!(
+            crate::search::search(&conn, "endonuclease", 5)
+                .unwrap()
+                .iter()
+                .all(|h| h.id != "r1")
+        );
+        crate::trash::restore(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        assert!(
+            crate::search::search(&conn, "jinek", 5)
+                .unwrap()
+                .iter()
+                .any(|h| h.id == "r1")
+        );
+        // Deleted for good: the lesson loses the reference, and still saves while the
+        // window lists it.
+        let stale = load_data(&conn).unwrap().lessons[0].clone();
+        assert_eq!(stale.resources.len(), 1);
+        crate::trash::move_to_trash(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        crate::trash::delete_forever(&mut conn, crate::trash::Kind::Resource, "r1").unwrap();
+        assert!(load_data(&conn).unwrap().lessons[0].resources.is_empty());
+        apply_ops(&mut conn, &[Op::UpsertLesson { lesson: stale }]).unwrap();
+        assert!(load_data(&conn).unwrap().lessons[0].resources.is_empty());
+    }
+
+    #[test]
+    fn malformed_resources_are_refused() {
+        let (_d, mut conn) = open_temp();
+        import(&mut conn, &sample(), false).unwrap();
+        type Change = Box<dyn Fn(&mut Resource)>;
+        let cases: Vec<(&str, Change)> = vec![
+            ("title", Box::new(|r| r.title = "  ".into())),
+            ("kind", Box::new(|r| r.kind = "poster".into())),
+            (
+                "url",
+                Box::new(|r| r.url = Some("file:///etc/passwd".into())),
+            ),
+            ("doi", Box::new(|r| r.doi = Some("not a doi".into()))),
+            (
+                "citation",
+                Box::new(|r| r.citation = Some(serde_json::json!("text"))),
+            ),
+            (
+                "blob",
+                Box::new(|r| {
+                    r.blob = Some(BlobInfo {
+                        sha256: "0".repeat(64),
+                        size_bytes: 0,
+                        ext: String::new(),
+                        mime: String::new(),
+                        text_status: String::new(),
+                    })
+                }),
+            ),
+            (
+                "collection",
+                Box::new(|r| r.collection_ids = vec!["nope".into()]),
+            ),
+        ];
+        for (what, change) in cases {
+            let mut r = resource("r1");
+            change(&mut r);
+            assert!(
+                apply_ops(&mut conn, &[Op::UpsertResource { resource: r }]).is_err(),
+                "{what} should be refused"
+            );
+        }
+        assert_eq!(load_data(&conn).unwrap().resources[0].kind, "article");
+    }
+
+    #[test]
+    fn dois_are_recognised() {
+        assert_eq!(
+            normalize_doi("10.1126/science.1225829"),
+            Some("10.1126/science.1225829".into())
+        );
+        assert_eq!(
+            normalize_doi("https://doi.org/10.1016/J.CELL.2011.02.013."),
+            Some("10.1016/j.cell.2011.02.013".into())
+        );
+        assert_eq!(
+            normalize_doi("doi:10.1038/171737a0"),
+            Some("10.1038/171737a0".into())
+        );
+        assert_eq!(normalize_doi("10.1234"), None);
+        assert_eq!(normalize_doi("version 10.2/3 of the app"), None);
+        assert_eq!(normalize_doi("hello"), None);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
-  AcademicYear, CalendarEvent, Chapter, Course, Deadline, Holiday, Lesson, Term, Unit,
+  AcademicYear, CalendarEvent, Chapter, Citation, Collection, Course, Deadline, Holiday, Lesson, Resource, Term, Unit,
 } from "./types";
 import type { FavoriteItem, RecentItem } from "@/core/state/ui";
 
@@ -21,6 +21,8 @@ export interface WorkspaceData {
   events: CalendarEvent[];
   holidays: Holiday[];
   deadlines: Deadline[];
+  resources: Resource[];
+  collections: Collection[];
 }
 
 export interface ModuleStateDto { id: string; enabled: boolean; position: number }
@@ -55,9 +57,13 @@ export type Op =
   | { op: "upsertLesson"; lesson: Lesson }
   | { op: "upsertDeadline"; deadline: Deadline }
   | { op: "upsertEvent"; event: CalendarEvent }
-  | { op: "upsertHoliday"; holiday: Holiday };
+  | { op: "upsertHoliday"; holiday: Holiday }
+  | { op: "upsertResource"; resource: Resource }
+  | { op: "upsertCollection"; collection: Collection }
+  /** Removes the collection only; its resources stay in the library. */
+  | { op: "deleteCollection"; id: string };
 
-export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday";
+export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday" | "resource";
 
 export interface TrashItem {
   kind: TrashKind;
@@ -115,8 +121,24 @@ export interface DataInfo {
   readOnlyReason: string | null;
 }
 
+export interface ImportOptions { courseId: string | null; collectionId: string | null; tags: string[] }
+export interface ImportProgress { done: number; total: number; name: string }
+export interface LibraryImport {
+  added: Resource[];
+  duplicates: Array<{ name: string; resourceId: string; title: string; inTrash: boolean }>;
+  failed: Array<{ name: string; reason: string }>;
+  cancelled: boolean;
+  overLimit: number;
+}
+export interface LibraryInfo { filesDir: string; pathSeparator: string; importing: boolean; indexing: boolean }
+export interface CitationLookup { citation: Citation; doi: string | null; url: string | null; source: "doi" | "page" }
+
 /** Error shape returned by every command. */
 export interface BackendError { code: string; message: string }
+
+export function errorCode(e: unknown): string | null {
+  return e && typeof e === "object" && "code" in e ? String((e as BackendError).code) : null;
+}
 
 export function errorMessage(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String((e as BackendError).message);
@@ -154,4 +176,15 @@ export const api = {
   /** Ask where to save, then write; returns the file name, or null when the user cancels. */
   saveTextFile: (defaultName: string, filterName: string, extension: string, contents: string) =>
     invoke<string | null>("file_save_text", { defaultName, filterName, extension, contents }),
+  libraryInfo: () => invoke<LibraryInfo>("library_info"),
+  /** Ask for files or a folder and add them; progress comes as `library://import-progress` events. Null when cancelled. */
+  importResources: (mode: "files" | "folder", options: ImportOptions) =>
+    invoke<LibraryImport | null>("resources_import", { mode, options }),
+  cancelImport: () => invoke<void>("resources_import_cancel"),
+  /** Open a read-only copy of the resource's file in the default app. */
+  openResource: (id: string) => invoke<void>("resource_open", { id }),
+  resourceText: (id: string) => invoke<string | null>("resource_text", { id }),
+  lookupCitation: (input: string) => invoke<CitationLookup>("citation_lookup", { input }),
+  /** Open a web address in the default browser (http and https only). */
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
 };

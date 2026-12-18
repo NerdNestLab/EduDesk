@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::Connection;
@@ -20,6 +21,12 @@ pub struct AppState {
     conn: Mutex<Option<Connection>>,
     open_error: Mutex<Option<AppError>>,
     health: Mutex<Health>,
+    /// Set to stop a running library import between two files.
+    pub import_cancel: AtomicBool,
+    /// True while an import runs (one at a time).
+    pub importing: AtomicBool,
+    /// True while the background text extractor runs.
+    pub indexing: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -37,6 +44,9 @@ impl AppState {
             conn: Mutex::new(conn),
             open_error: Mutex::new(err),
             health: Mutex::new(health),
+            import_cancel: AtomicBool::new(false),
+            importing: AtomicBool::new(false),
+            indexing: AtomicBool::new(false),
         }
     }
 

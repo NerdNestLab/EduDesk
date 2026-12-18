@@ -1,6 +1,6 @@
 import type {
   AcademicYear, AppNotification, Chapter, Course, Deadline, GradeCategory, GradeRow, Lesson, LessonComponent,
-  LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday,
+  LessonSections, Objective, RecentDocument, Term, Unit, CalendarEvent, EventKind, Holiday, Resource, Collection,
 } from "./types";
 import { addDays, localDay, startOfWeek } from "@/core/calendar/dates";
 
@@ -118,7 +118,7 @@ function objs(list: Array<[Objective["bloom"], string]>): Objective[] {
 function lesson(p: Partial<Lesson> & Pick<Lesson, "id" | "courseId" | "title">): Lesson {
   return {
     unitId: null, chapterId: null, date: null, durationMinutes: 50, status: "draft",
-    objectives: [], components: [], sections: { ...emptySections }, updatedAt: iso, ...p,
+    objectives: [], components: [], sections: { ...emptySections }, resources: [], updatedAt: iso, ...p,
   };
 }
 
@@ -128,6 +128,7 @@ export const seedLessons: Lesson[] = [
   lesson({ id: "l2", courseId: "c-bio201", unitId: "u1", chapterId: "ch2", title: "Organelles: A Guided Tour", status: "taught", date: dayOffset(-55, 9, 0),
     components: comps([["intro", "Mystery micrograph", 5], ["lecture", "Organelle structure & function", 30], ["activity", "Organelle matching", 10], ["assessment", "Clicker questions", 5]]) }),
   lesson({ id: "l3", courseId: "c-bio201", unitId: "u2", chapterId: "ch3", title: "The Fluid Mosaic Model", status: "taught", date: dayOffset(-40, 9, 0),
+    resources: [{ resourceId: "res-singer1972", locator: "" }, { resourceId: "res-openstax-bio2e", locator: "ch. 5" }],
     components: comps([["intro", "Soap bubble demo", 5], ["lecture", "Lipid bilayers", 25], ["discussion", "Think-pair-share", 15], ["assessment", "Exit ticket", 5]]) }),
   lesson({ id: "l4", courseId: "c-bio201", unitId: "u2", chapterId: "ch4", title: "Membrane Transport", status: "taught", date: dayOffset(-35, 9, 0),
     components: comps([["intro", "Osmosis video", 5], ["lecture", "Passive vs active transport", 25], ["activity", "Transport calculations", 20], ["assessment", "Quiz", 5]]) }),
@@ -163,14 +164,17 @@ export const seedLessons: Lesson[] = [
   lesson({ id: "l7", courseId: "c-bio201", unitId: "u3", chapterId: "ch6", title: "Oxidative Phosphorylation", status: "draft", date: dayOffset(5, 9, 0) }),
   lesson({ id: "l8", courseId: "c-bio201", unitId: "u4", chapterId: "ch7", title: "Receptors and Signal Transduction", status: "draft", date: dayOffset(7, 9, 0) }),
   lesson({ id: "l9", courseId: "c-bio340", unitId: "u5", chapterId: "ch9", title: "The Replication Fork", status: "taught", date: dayOffset(-20, 10, 30), durationMinutes: 75,
+    resources: [{ resourceId: "res-watson1953", locator: "p. 737" }],
     components: comps([["intro", "Meselson–Stahl recap", 10], ["lecture", "Fork machinery", 35], ["activity", "Model building", 25], ["assessment", "Exit ticket", 5]]) }),
   lesson({ id: "l10", courseId: "c-bio340", unitId: "u6", chapterId: "ch10", title: "Transcription Initiation in Eukaryotes", status: "ready", date: dayOffset(1, 10, 30), durationMinutes: 75,
     components: comps([["intro", "Case: a promoter mutation", 10], ["lecture", "General transcription factors", 35], ["activity", "ChIP-seq data reading", 25], ["assessment", "Muddiest point", 5]]) }),
-  lesson({ id: "l11", courseId: "c-bio340", unitId: "u7", title: "CRISPR-Cas9 Genome Editing", status: "draft", durationMinutes: 75 }),
+  lesson({ id: "l11", courseId: "c-bio340", unitId: "u7", title: "CRISPR-Cas9 Genome Editing", status: "draft", durationMinutes: 75,
+    resources: [{ resourceId: "res-jinek2012", locator: "" }] }),
   lesson({ id: "l12", courseId: "c-sci110", unitId: "u8", chapterId: "ch11", title: "Asking Testable Questions", status: "ready", date: dayOffset(1, 13, 0), durationMinutes: 75,
     components: comps([["intro", "Is it science?", 10], ["lecture", "Hypotheses and variables", 25], ["activity", "Question workshop", 30], ["discussion", "Gallery walk", 15]]) }),
   lesson({ id: "l13", courseId: "c-sci110", unitId: "u9", title: "Searching PubMed Effectively", status: "draft", durationMinutes: 75 }),
-  lesson({ id: "l14", courseId: "c-bio410", unitId: "u10", title: "Paper: Hallmarks of Cancer — The Next Generation", status: "ready", date: dayOffset(-2, 14, 0), durationMinutes: 110 }),
+  lesson({ id: "l14", courseId: "c-bio410", unitId: "u10", title: "Paper: Hallmarks of Cancer — The Next Generation", status: "ready", date: dayOffset(-2, 14, 0), durationMinutes: 110,
+    resources: [{ resourceId: "res-hanahan2011", locator: "" }] }),
   lesson({ id: "l15", courseId: "c-master", unitId: "m1", title: "Lab Safety Walkthrough", status: "ready", durationMinutes: 50,
     components: comps([["intro", "Safety scenario", 5], ["lecture", "PPE and hazards", 20], ["activity", "Lab scavenger hunt", 20], ["assessment", "Safety quiz", 5]]) }),
   lesson({ id: "l16", courseId: "c-master", unitId: "m2", title: "Designing a Controlled Experiment", status: "ready", durationMinutes: 50 }),
@@ -266,4 +270,63 @@ function makeRows(courseId: string, n: number, cats: string[], seed: number): Gr
 export const seedGradeRows: GradeRow[] = [
   ...makeRows("c-bio201", 24, ["g-ex", "g-lab", "g-qz", "g-pt"], 7),
   ...makeRows("c-bio340", 16, ["g2-ex", "g2-ps"], 11),
+];
+
+/**
+ * Sample library: real, verifiable publications (checked against their DOI records) with no
+ * stored files. They are removed with the rest of the sample workspace.
+ */
+const article = (p: {
+  id: string; courseId: string; title: string; authors: Array<[string, string]>; year: number; month?: number; day?: number;
+  journal: string; volume: string; issue: string; page: string; doi: string; tags: string[]; collectionIds?: string[]; notes?: string;
+}): Resource => ({
+  id: p.id, title: p.title, kind: "article", courseId: p.courseId, blob: null, originalName: null,
+  url: `https://doi.org/${p.doi}`, doi: p.doi, notes: p.notes ?? "", tags: p.tags, collectionIds: p.collectionIds ?? [],
+  createdAt: iso, updatedAt: iso,
+  citation: {
+    type: "article-journal", title: p.title, author: p.authors.map(([family, given]) => ({ family, given })),
+    issued: { "date-parts": [[p.year, ...(p.month ? [p.month] : []), ...(p.day ? [p.day] : [])]] },
+    "container-title": p.journal, volume: p.volume, issue: p.issue, page: p.page, DOI: p.doi, URL: `https://doi.org/${p.doi}`,
+  },
+});
+
+export const seedCollections: Collection[] = [
+  { id: "col-classics", name: "Classic papers", position: 0 },
+  { id: "col-journal-club", name: "Journal club", position: 1 },
+];
+
+export const seedResources: Resource[] = [
+  article({
+    id: "res-singer1972", courseId: "c-bio201", title: "The Fluid Mosaic Model of the Structure of Cell Membranes",
+    authors: [["Singer", "S. J."], ["Nicolson", "Garth L."]], year: 1972, month: 2, day: 18,
+    journal: "Science", volume: "175", issue: "4023", page: "720-731", doi: "10.1126/science.175.4023.720",
+    tags: ["membranes"], collectionIds: ["col-classics"], notes: "Figure 3 works well as the opening image.",
+  }),
+  article({
+    id: "res-watson1953", courseId: "c-bio340", title: "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid",
+    authors: [["Watson", "J. D."], ["Crick", "F. H. C."]], year: 1953, month: 4, day: 25,
+    journal: "Nature", volume: "171", issue: "4356", page: "737-738", doi: "10.1038/171737a0",
+    tags: ["DNA"], collectionIds: ["col-classics"],
+  }),
+  article({
+    id: "res-jinek2012", courseId: "c-bio340", title: "A Programmable Dual-RNA–Guided DNA Endonuclease in Adaptive Bacterial Immunity",
+    authors: [["Jinek", "Martin"], ["Chylinski", "Krzysztof"], ["Fonfara", "Ines"], ["Hauer", "Michael"], ["Doudna", "Jennifer A."], ["Charpentier", "Emmanuelle"]],
+    year: 2012, month: 8, day: 17, journal: "Science", volume: "337", issue: "6096", page: "816-821", doi: "10.1126/science.1225829",
+    tags: ["CRISPR", "genome editing"],
+  }),
+  article({
+    id: "res-hanahan2011", courseId: "c-bio410", title: "Hallmarks of Cancer: The Next Generation",
+    authors: [["Hanahan", "Douglas"], ["Weinberg", "Robert A."]], year: 2011, month: 3, day: 4,
+    journal: "Cell", volume: "144", issue: "5", page: "646-674", doi: "10.1016/j.cell.2011.02.013",
+    tags: ["cancer"], collectionIds: ["col-journal-club"],
+  }),
+  {
+    id: "res-openstax-bio2e", title: "Biology 2e", kind: "book", courseId: "c-bio201", blob: null, originalName: null,
+    url: "https://openstax.org/details/books/biology-2e", doi: null, notes: "Free, openly licensed textbook (CC BY 4.0).",
+    tags: ["open textbook"], collectionIds: [], createdAt: iso, updatedAt: iso,
+    citation: {
+      type: "book", title: "Biology 2e", author: [{ family: "Clark", given: "Mary Ann" }, { family: "Douglas", given: "Matthew" }, { family: "Choi", given: "Jung" }],
+      issued: { "date-parts": [[2018]] }, publisher: "OpenStax", URL: "https://openstax.org/details/books/biology-2e",
+    },
+  },
 ];

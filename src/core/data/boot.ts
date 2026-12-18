@@ -6,6 +6,7 @@ import { api, errorMessage, isDesktop, type Draft, type Snapshot } from "./backe
 import { newId } from "./ids";
 import { byDependency, flush, setFailureHandler, setReadOnly, track } from "./persist";
 import { labelledSampleWorkspace, useWorkspace } from "./store";
+import { listenForTextIndexing } from "@/core/library/textIndex";
 
 /**
  * Start-up for the desktop app: open the workspace from SQLite, fill the stores, and from then
@@ -38,6 +39,7 @@ function applySnapshot(snap: Snapshot) {
   const { settings, modules, favorites, recent, hasSampleData, initialized: _i, drafts: _d, health, ...data } = snap;
   setReadOnly(health.readOnlyReason);
   useWorkspace.getState().hydrate(data, hasSampleData);
+  listenForTextIndexing();
 
   applyingFromDb = true;
   try {
@@ -158,7 +160,7 @@ export async function completeSetup(c: SetupChoices) {
   await api.importData({
     years: [{ id: yearId, ...c.year }],
     terms: c.terms.map((t) => ({ id: newId("t"), yearId, ...t })),
-    courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [],
+    courses: [], units: [], chapters: [], lessons: [], events: [], holidays: [], deadlines: [], resources: [], collections: [],
   }, false);
   await api.markInitialized();
   await reloadWorkspace();

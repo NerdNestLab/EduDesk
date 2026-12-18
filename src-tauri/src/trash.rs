@@ -25,6 +25,7 @@ pub enum Kind {
     Deadline,
     Event,
     Holiday,
+    Resource,
 }
 
 impl Kind {
@@ -37,6 +38,7 @@ impl Kind {
             "deadline" => Kind::Deadline,
             "event" => Kind::Event,
             "holiday" => Kind::Holiday,
+            "resource" => Kind::Resource,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -95,6 +97,10 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
         )?,
         Kind::Holiday => tx.execute(
             "UPDATE holidays SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Resource => tx.execute(
+            "UPDATE resources SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
             params![id, ts],
         )?,
         Kind::Event => tx.execute(
@@ -194,6 +200,16 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         .query_map([], row_to_item)?
         .collect::<Result<Vec<_>, _>>()?,
     );
+    // Resources (the course, if any, is shown for context only)
+    items.extend(
+        conn.prepare(
+            "SELECT 'resource', r.id, r.title, trim(c.code || ' ' || c.name), c.color, 0, r.deleted_at
+             FROM resources r LEFT JOIN courses c ON c.id = r.course_id
+             WHERE r.deleted_at IS NOT NULL",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -226,6 +242,10 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
         )?,
         Kind::Holiday => tx.execute(
             "UPDATE holidays SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Resource => tx.execute(
+            "UPDATE resources SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
         Kind::Event => {
@@ -304,6 +324,10 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM holidays WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
+        Kind::Resource => tx.execute(
+            "DELETE FROM resources WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
         Kind::Event => tx.execute(
             "DELETE FROM calendar_events WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
@@ -336,6 +360,7 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
         [cutoff],
     )?;
     n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
+    n += tx.execute("DELETE FROM resources WHERE deleted_at < ?1", [cutoff])?;
     if n > 0 {
         tidy_after_delete(&tx)?;
     }
@@ -350,7 +375,8 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM curriculum_nodes WHERE deleted_at < ?1)
               + (SELECT count(*) FROM deadlines WHERE deleted_at < ?1)
               + (SELECT count(*) FROM calendar_events WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM holidays WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM holidays WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM resources WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)
@@ -365,6 +391,11 @@ pub fn expiry_cutoff() -> String {
 /// Remove search rows and navigation entries that point at deleted rows.
 fn tidy_after_delete(tx: &Transaction) -> AppResult<()> {
     search::prune(tx)?;
+    // Tags nothing uses any more. Unused stored files are removed by library::remove_unused_files.
+    tx.execute(
+        "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
+        [],
+    )?;
     for table in ["favorites", "recent_items"] {
         tx.execute(
             &format!(
@@ -556,7 +587,8 @@ mod tests {
         purge(&mut conn, None).unwrap();
         let (courses, nodes, index): (i64, i64, i64) = conn
             .query_row(
-                "SELECT (SELECT count(*) FROM courses), (SELECT count(*) FROM curriculum_nodes), (SELECT count(*) FROM search_index)",
+                "SELECT (SELECT count(*) FROM courses), (SELECT count(*) FROM curriculum_nodes),
+                        (SELECT count(*) FROM search_index WHERE entity_type <> 'resource')",
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
@@ -566,6 +598,13 @@ mod tests {
             (0, 0, 0),
             "cascade and search rows removed"
         );
+        // Library resources outlive the course they were filed under.
+        let course: Option<String> = conn
+            .query_row("SELECT course_id FROM resources WHERE id = 'r1'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(course, None);
         let fk: i64 = conn
             .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
                 r.get(0)

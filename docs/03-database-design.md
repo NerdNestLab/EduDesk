@@ -382,6 +382,20 @@ The calendar as built differs from the ER diagram above in two ways (see `docs/a
 
 `schedule_slots` (weekly slots without dates) was converted into weekly events and dropped by this migration.
 
+## 3.3b Resource library schema: `migrations/0005_resources.sql` (Milestone 3)
+
+Files are stored once, by content (see `docs/adr/0003-resources-files-citations.md`): `<data>/files/<first two hex digits>/<sha256>.<ext>`. Citations are CSL-JSON in `resources.csl_json` instead of a separate `citations` table.
+
+| Table | Key columns |
+|---|---|
+| `file_blobs` | `sha256` (PK), `size_bytes`, `ext`, `mime`, `text_content`, `text_status` (pending, done, none, failed), `created_at` |
+| `resources` | `kind` (document, slides, spreadsheet, image, audio, video, article, book, chapter, webpage, link, other), `title`, `course_id` (nullable, `ON DELETE SET NULL`), `blob_sha256` → `file_blobs`, `original_name`, `url`, `doi` (normalised, lower case), `csl_json`, `notes`, `is_sample`, `deleted_at` |
+| `tags`, `resource_tags` | tag names unique without regard to case; unused tags are removed |
+| `collections`, `collection_items` | `name`, `position`; deleting a collection keeps its resources |
+| `lesson_resources` | `lesson_id`, `resource_id`, `position`, `locator` (pages, chapter, timestamp) |
+
+Search indexes a resource's title, notes, file name, DOI, citation authors, container title, publisher, tags and the first 300,000 characters of its file's text.
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

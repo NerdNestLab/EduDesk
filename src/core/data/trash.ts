@@ -12,8 +12,8 @@ import type { ID } from "./types";
  * In the browser preview the removal is local only and Undo puts the items back.
  */
 
-type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "events" | "holidays">;
-const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "events", "holidays"] as const;
+type Slices = Pick<WorkspaceState, "courses" | "units" | "chapters" | "lessons" | "deadlines" | "events" | "holidays" | "resources">;
+const SLICES = ["courses", "units", "chapters", "lessons", "deadlines", "events", "holidays", "resources"] as const;
 
 /** The ids of everything that goes with the item, per slice. */
 function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<ID>> {
@@ -41,6 +41,9 @@ function affected(s: Slices, kind: TrashKind, id: ID): Record<keyof Slices, Set<
     s.events.filter((e) => e.seriesId === id).forEach((e) => out.events.add(e.id));
   } else if (kind === "holiday") {
     out.holidays.add(id);
+  } else if (kind === "resource") {
+    // Lessons keep their reference; it shows again when the resource is restored.
+    out.resources.add(id);
   } else {
     out.deadlines.add(id);
   }
@@ -56,6 +59,7 @@ function labelOf(s: Slices, kind: TrashKind, id: ID): string {
     case "deadline": return s.deadlines.find((x) => x.id === id)?.title ?? "Deadline";
     case "event": return s.events.find((x) => x.id === id)?.title ?? "Event";
     case "holiday": return s.holidays.find((x) => x.id === id)?.title ?? "Holiday";
+    case "resource": return s.resources.find((x) => x.id === id)?.title ?? "Resource";
   }
 }
 
@@ -73,6 +77,8 @@ export async function moveToTrash(kind: TrashKind, id: ID, opts: { silent?: bool
     const lesson = removed.lessons.find((l) => l.id === p.lessonId);
     if (lesson && !gone.courses.has(lesson.courseId)) ui.navigate("courses", { courseId: lesson.courseId, tab: "curriculum" });
     else ui.navigate("lessons");
+  } else if (p.resourceId && gone.resources.has(p.resourceId)) {
+    ui.navigate("library");
   } else if (p.courseId && gone.courses.has(p.courseId)) {
     ui.navigate("courses");
   }

@@ -16,8 +16,9 @@ import { formatDate } from "@/core/util/format";
 import { STATUS_META } from "@/modules/dashboard/widgets";
 import { LEVEL_LABEL } from "./CoursesPage";
 import { GradesTab } from "./GradesTab";
+import { ResourcesTab } from "./ResourcesTab";
 
-type TabId = "overview" | "curriculum" | "lessons" | "grades";
+type TabId = "overview" | "curriculum" | "lessons" | "resources" | "grades";
 
 export function CourseDetail({ courseId }: { courseId: string }) {
   const course = useWorkspace((s) => s.courses.find((c) => c.id === courseId));
@@ -25,6 +26,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
   const params = useUI((s) => s.route.params);
   const pushRecent = useUI((s) => s.pushRecent);
   const gradesEnabled = useIsEnabled("assessments");
+  const libraryEnabled = useIsEnabled("library");
   const [tab, setTab] = useState<TabId>((params?.tab as TabId) ?? (course?.isMaster ? "curriculum" : "overview"));
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
     { id: "overview", label: "Overview", icon: LayoutList },
     { id: "curriculum", label: "Curriculum", icon: ListTree },
     { id: "lessons", label: "Lessons", icon: FileText },
+    ...(libraryEnabled ? [{ id: "resources" as const, label: "Resources", icon: Library }] : []),
     ...(gradesEnabled && !course.isMaster ? [{ id: "grades" as const, label: "Grades", icon: ClipboardCheck }] : []),
   ];
 
@@ -60,6 +63,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
       {tab === "overview" && <OverviewTab course={course} />}
       {tab === "curriculum" && <CurriculumTab course={course} />}
       {tab === "lessons" && <LessonsTab course={course} />}
+      {tab === "resources" && libraryEnabled && <ResourcesTab course={course} />}
       {tab === "grades" && <GradesTab course={course} />}
     </div>
   );

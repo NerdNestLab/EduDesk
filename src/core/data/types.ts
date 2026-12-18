@@ -69,8 +69,71 @@ export interface Lesson {
   objectives: Objective[];
   components: LessonComponent[];
   sections: LessonSections;
+  /** Library resources the lesson uses or cites, in order. */
+  resources: LessonResource[];
   updatedAt: string;
 }
+
+/** A resource used or cited in a lesson; `locator` says where ("p. 12", "ch. 3"). */
+export interface LessonResource { resourceId: ID; locator: string }
+
+export type ResourceKind =
+  | "document" | "slides" | "spreadsheet" | "image" | "audio" | "video"
+  | "article" | "book" | "chapter" | "webpage" | "link" | "other";
+
+/** A file kept in the library store (once per content). */
+export interface BlobInfo {
+  sha256: string;
+  sizeBytes: number;
+  ext: string;
+  mime: string;
+  /** Text extraction for search: still to do, done, no text in this kind of file, or unreadable. */
+  textStatus: "pending" | "done" | "none" | "failed";
+}
+
+/** A person in a citation (CSL-JSON). Organisations use `literal`. */
+export interface CslName { family?: string; given?: string; literal?: string; suffix?: string; "non-dropping-particle"?: string; "dropping-particle"?: string }
+export interface CslDate { "date-parts"?: Array<Array<number | string>>; literal?: string; raw?: string }
+
+/** Citation metadata as a CSL-JSON item (the format reference managers exchange). */
+export interface Citation {
+  type?: string;
+  title?: string;
+  author?: CslName[];
+  editor?: CslName[];
+  issued?: CslDate;
+  accessed?: CslDate;
+  "container-title"?: string;
+  volume?: string | number;
+  issue?: string | number;
+  page?: string;
+  edition?: string | number;
+  publisher?: string;
+  "publisher-place"?: string;
+  DOI?: string;
+  URL?: string;
+  ISBN?: string;
+  [field: string]: unknown;
+}
+
+export interface Resource {
+  id: ID;
+  title: string;
+  kind: ResourceKind;
+  courseId: ID | null;
+  blob: BlobInfo | null;
+  originalName: string | null;
+  url: string | null;
+  doi: string | null;
+  citation: Citation | null;
+  notes: string;
+  tags: string[];
+  collectionIds: ID[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Collection { id: ID; name: string; position: number }
 
 export type EventKind = "class" | "lab" | "office-hours" | "meeting" | "journal-club" | "exam" | "other";
 

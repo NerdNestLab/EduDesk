@@ -1,7 +1,10 @@
 mod backup;
+mod citation;
 mod commands;
 mod db;
 mod error;
+mod extract;
+mod library;
 mod models;
 mod repo;
 mod search;
@@ -56,6 +59,11 @@ fn open_state(app: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error::Er
                 let _ = repo::set_meta(&conn, "created_with_version", env!("CARGO_PKG_VERSION"));
             }
             empty_expired_trash(&mut conn, &backups_dir);
+            match library::remove_unused_files(&conn, &data_dir) {
+                Ok(0) => {}
+                Ok(n) => log::info!("removed {n} stored file(s) no resource uses"),
+                Err(e) => log::warn!("could not tidy the file store: {e}"),
+            }
             match search::rebuild(&conn) {
                 Ok(n) => log::info!("search index rebuilt ({n} entries)"),
                 Err(e) => log::warn!("search index could not be rebuilt: {e}"),
@@ -195,7 +203,12 @@ pub fn run() {
         )
         .setup(|app| {
             let st = Arc::new(open_state(app.handle())?);
+            // The web view may show stored library files (images, PDFs, media), and nothing else.
+            let files = library::files_dir(&st.paths.data_dir);
+            std::fs::create_dir_all(&files)?;
+            app.asset_protocol_scope().allow_directory(&files, true)?;
             start_backup_scheduler(st.clone());
+            commands::start_text_indexer(app.handle().clone(), st.clone());
             app.manage(st);
             Ok(())
         })
@@ -225,6 +238,13 @@ pub fn run() {
             commands::open_folder,
             commands::file_open_text,
             commands::file_save_text,
+            commands::library_info,
+            commands::resources_import,
+            commands::resources_import_cancel,
+            commands::resource_open,
+            commands::resource_text,
+            commands::citation_lookup,
+            commands::open_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

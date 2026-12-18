@@ -50,9 +50,15 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "library", name: "Resource Library", shortName: "Library", icon: "Library", version: "0.1.0",
     description: "Textbooks, papers, slides, media and links — with citation metadata like a reference manager.",
-    category: "optional", group: "teaching", phase: 2, status: "planned", dependencies: [],
-    permissions: ["db", "files", "network"], dataOwned: ["resources", "resource_tags", "citations", "collections"], enabledByDefault: true,
-    capabilities: ["Folders, tags, collections and full-text search", "Paste a DOI or URL to capture citation metadata", "Cite references inside lessons and presentations", "Duplicate detection and previews"],
+    category: "optional", group: "teaching", phase: 2, status: "preview", dependencies: [],
+    permissions: ["db", "files", "network"],
+    dataOwned: ["resources", "file_blobs", "tags", "resource_tags", "collections", "collection_items", "lesson_resources"], enabledByDefault: true,
+    capabilities: [
+      "Add files and whole folders; each file is stored once, duplicates are spotted",
+      "Courses, collections and tags; search titles, authors and the text inside PDFs, Word and PowerPoint files",
+      "Paste a DOI or web address to fill in the citation (looked up only when you ask)",
+      "APA 7 and MLA 9 references; cite resources in lessons with page numbers",
+    ],
   },
   {
     id: "students", name: "Students & Classroom", shortName: "Students", icon: "Users", version: "0.1.0",

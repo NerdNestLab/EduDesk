@@ -17,6 +17,7 @@ pub enum Kind {
     Chapter,
     Lesson,
     Deadline,
+    Resource,
 }
 
 impl Kind {
@@ -27,6 +28,7 @@ impl Kind {
             Kind::Chapter => "chapter",
             Kind::Lesson => "lesson",
             Kind::Deadline => "deadline",
+            Kind::Resource => "resource",
         }
     }
 }
@@ -76,6 +78,25 @@ fn document(
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?,
+        // Title, then notes, authors, journal, tags and up to ~300k characters of the file's text.
+        Kind::Resource => conn
+            .query_row(
+                "SELECT r.title,
+                        r.notes || ' ' || COALESCE(r.original_name, '') || ' ' || COALESCE(r.doi, '') || ' ' ||
+                        COALESCE((SELECT group_concat(COALESCE(json_extract(a.value, '$.given'), '') || ' ' ||
+                                    COALESCE(json_extract(a.value, '$.family'), json_extract(a.value, '$.literal'), ''), ' ')
+                                  FROM json_each(r.csl_json, '$.author') a), '') || ' ' ||
+                        COALESCE(json_extract(r.csl_json, '$.\"container-title\"'), '') || ' ' ||
+                        COALESCE(json_extract(r.csl_json, '$.publisher'), '') || ' ' ||
+                        COALESCE((SELECT group_concat(t.name, ' ') FROM resource_tags rt JOIN tags t ON t.id = rt.tag_id
+                                  WHERE rt.resource_id = r.id), '') || ' ' ||
+                        COALESCE(substr(b.text_content, 1, 300000), ''),
+                        r.course_id
+                 FROM resources r LEFT JOIN file_blobs b ON b.sha256 = r.blob_sha256 WHERE r.id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?,
     };
     Ok(row)
 }
@@ -99,7 +120,7 @@ pub fn reindex(conn: &Connection, kind: Kind, id: &str) -> AppResult<()> {
 pub fn rebuild(conn: &Connection) -> AppResult<usize> {
     conn.execute("DELETE FROM search_index", [])?;
     let mut n = 0;
-    let sources: [(Kind, &str); 5] = [
+    let sources: [(Kind, &str); 6] = [
         (Kind::Course, "SELECT id FROM courses"),
         (
             Kind::Unit,
@@ -111,6 +132,7 @@ pub fn rebuild(conn: &Connection) -> AppResult<usize> {
         ),
         (Kind::Lesson, "SELECT id FROM lessons"),
         (Kind::Deadline, "SELECT id FROM deadlines"),
+        (Kind::Resource, "SELECT id FROM resources"),
     ];
     for (kind, sql) in sources {
         let ids = conn
@@ -131,7 +153,8 @@ pub fn prune(conn: &Connection) -> AppResult<()> {
         "DELETE FROM search_index WHERE
            (entity_type = 'course' AND entity_id NOT IN (SELECT id FROM courses)) OR
            (entity_type IN ('unit','chapter','lesson') AND entity_id NOT IN (SELECT id FROM curriculum_nodes)) OR
-           (entity_type = 'deadline' AND entity_id NOT IN (SELECT id FROM deadlines));",
+           (entity_type = 'deadline' AND entity_id NOT IN (SELECT id FROM deadlines)) OR
+           (entity_type = 'resource' AND entity_id NOT IN (SELECT id FROM resources));",
     )?;
     Ok(())
 }
@@ -170,9 +193,10 @@ pub fn search(conn: &Connection, input: &str, limit: usize) -> AppResult<Vec<Hit
          LEFT JOIN courses c ON c.id = s.course_id
          LEFT JOIN curriculum_nodes n ON n.id = s.entity_id AND s.entity_type IN ('unit','chapter','lesson')
          LEFT JOIN deadlines d ON d.id = s.entity_id AND s.entity_type = 'deadline'
+         LEFT JOIN resources r ON r.id = s.entity_id AND s.entity_type = 'resource'
          WHERE search_index MATCH ?1
-           AND (s.course_id IS NULL OR c.deleted_at IS NULL)
-           AND n.deleted_at IS NULL AND d.deleted_at IS NULL
+           AND (s.course_id IS NULL OR c.deleted_at IS NULL OR s.entity_type = 'resource')
+           AND n.deleted_at IS NULL AND d.deleted_at IS NULL AND r.deleted_at IS NULL
          ORDER BY bm25(search_index, 4.0, 1.0)
          LIMIT ?2",
     )?;

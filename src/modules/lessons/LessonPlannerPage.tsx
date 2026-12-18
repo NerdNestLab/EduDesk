@@ -14,6 +14,8 @@ import { useToolbarContext } from "@/core/state/toolbar";
 import { useUI } from "@/core/state/ui";
 import { formatDate } from "@/core/util/format";
 import { STATUS_META } from "@/modules/dashboard/widgets";
+import { showToast } from "@/shell/Toasts";
+import { LessonReferences } from "./LessonReferences";
 import { LessonTimeline } from "./LessonTimeline";
 
 export function LessonPlannerPage() {
@@ -183,6 +185,14 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const pushRecent = useUI((s) => s.pushRecent);
   const favorites = useUI((s) => s.favorites);
   const toggleFavorite = useUI((s) => s.toggleFavorite);
+  const libraryOn = useUI((s) => s.enabledModules.includes("library"));
+  // Where the cursor was last in the lesson text: citations are inserted there.
+  const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
+  const [citeKey, setCiteKey] = useState<keyof LessonSections>("content");
+  const remember = (key: keyof LessonSections, el: HTMLTextAreaElement) => {
+    caret.current = { key, start: el.selectionStart, end: el.selectionEnd };
+    if (key !== citeKey) setCiteKey(key);
+  };
 
   const apply = useCallback((l: Lesson) => updateLesson(l.id, l), [updateLesson]);
   const history = useLessonHistory(lesson, apply);
@@ -210,7 +220,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "dup", label: "Duplicate lesson", icon: Copy, onClick: () => { const d = duplicateLesson(lessonId); if (d) navigate("lessons", { lessonId: d.id }); } },
         { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
-        { id: "export", label: "Export PDF / DOCX", icon: FileDown, disabled: true, reason: "available in Milestone 2", onClick: () => {} },
+        { id: "export", label: "Export PDF / DOCX", icon: FileDown, disabled: true, reason: "planned for Milestone 4", onClick: () => {} },
       ] : [],
     },
     [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo],
@@ -231,6 +241,19 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   if (!lesson || !course) {
     return <div className="p-8"><EmptyState icon={FileText} title="Lesson not found" /></div>;
   }
+
+  const cite = (text: string) => {
+    const { key, start, end } = caret.current;
+    const value = lesson.sections[key];
+    const at = start < 0 ? value.length : start;
+    const to = start < 0 ? value.length : end;
+    const before = value.slice(0, at);
+    const pad = before && !/\s$/.test(before) ? " " : "";
+    const next = `${before}${pad}${text}${value.slice(to)}`;
+    edit(`sec-${key}`, { sections: { ...lesson.sections, [key]: next } });
+    caret.current = { key, start: at + pad.length + text.length, end: at + pad.length + text.length };
+    showToast({ message: `Cited ${text} in ${SECTIONS.find((x) => x.key === key)?.label}.` });
+  };
 
   return (
     <div className="mx-auto max-w-[1100px] px-7 py-6">
@@ -328,6 +351,16 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           </Button>
         </Card>
 
+        {libraryOn && (
+          <LessonReferences
+            courseId={lesson.courseId}
+            items={lesson.resources}
+            onChange={(resources) => edit("resources", { resources })}
+            onCite={cite}
+            citeTarget={SECTIONS.find((x) => x.key === citeKey)?.label ?? "the lesson"}
+          />
+        )}
+
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {SECTIONS.map((s) => (
             <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined}>
@@ -337,7 +370,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
                 rows={s.key === "content" ? 6 : 4}
                 value={lesson.sections[s.key]}
                 placeholder={s.placeholder}
-                onChange={(e) => edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } })}
+                onChange={(e) => { edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } }); remember(s.key, e.target); }}
+                onSelect={(e) => remember(s.key, e.currentTarget)}
+                onFocus={(e) => remember(s.key, e.currentTarget)}
               />
             </Card>
           ))}

@@ -22,6 +22,9 @@ pub enum AppError {
     Unavailable(String),
     #[error("changes cannot be saved because the database is read-only: {0}")]
     ReadOnly(String),
+    /// A network lookup could not reach the server (no connection, time-out).
+    #[error("{0}")]
+    Offline(String),
 }
 
 impl AppError {
@@ -35,6 +38,7 @@ impl AppError {
             AppError::NewerSchema { .. } => "newer_schema",
             AppError::Unavailable(_) => "unavailable",
             AppError::ReadOnly(_) => "read_only",
+            AppError::Offline(_) => "offline",
         }
     }
 }

@@ -1,4 +1,4 @@
-import { BookMarked, CalendarClock, CalendarDays, FileText, GraduationCap, ListTree, LoaderCircle, Palmtree, RotateCcw, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, CalendarDays, FileText, GraduationCap, Library, ListTree, LoaderCircle, Palmtree, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Button, Card, EmptyState } from "@/components/ui";
@@ -15,6 +15,7 @@ const KIND: Record<TrashKind, { label: string; icon: typeof Trash2 }> = {
   deadline: { label: "Deadline", icon: CalendarClock },
   event: { label: "Calendar event", icon: CalendarDays },
   holiday: { label: "Holiday", icon: Palmtree },
+  resource: { label: "Library resource", icon: Library },
 };
 
 const RETENTION_DAYS = 30;

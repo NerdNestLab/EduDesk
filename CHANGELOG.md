@@ -2,7 +2,23 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
-## Unreleased: Milestone 2, Calendar (2026-12-18)
+## Unreleased: Milestone 3, Resources & Files (2026-12-18)
+
+### Added
+- **Library** (Teaching → Library): books, papers, slides, worksheets, images, audio, video and links in one place, filed by course, in collections and with tags. List and grid views, sorting by date added, title, first author or year.
+- **Add files and whole folders.** Files are copied into EduDesk once, so moving or renaming the originals breaks nothing. The same file added twice (under any name) is recognised and not copied again; the import report says which resource it matches. Hidden and system files inside folders are skipped. Imports run in the background with a progress bar and a Stop button, and the app stays usable meanwhile (500 files took about ten seconds).
+- **Search inside files.** The text of PDF, Word, PowerPoint, Excel, OpenDocument, RTF, HTML, Markdown and text files is read in the background and searchable from the Library and the command palette (Ctrl K), with the matching words shown.
+- **Previews** of images, PDFs, audio, video and text in the Library. **Open file** opens a read-only copy in your usual program, so the library's copy never changes.
+- **References with citations.** Paste a DOI or a web address and press *Look up*: EduDesk asks doi.org (or reads the page's own citation tags) and fills in authors, date, title, journal, volume, pages and more. Without a connection it says so and lets you fill in the details by hand. Every resource can carry citation details, edited in a form.
+- **APA 7 and MLA 9.** References are formatted with italics and copied as text and formatted text (italics survive in Word and Google Docs).
+- **Cite in lessons.** A lesson's *References & materials* card attaches library resources with pages or sections, shows the formatted reference list (copyable), and *Cite* puts the in-text citation, e.g. "(Jinek et al., 2012, p. 817)", where the cursor was in the lesson text. Courses get a **Resources** tab; a resource shows which lessons use it.
+- The sample workspace includes five real references (Singer & Nicolson 1972, Watson & Crick 1953, Jinek et al. 2012, Hanahan & Weinberg 2011, OpenStax Biology 2e) cited in sample lessons.
+
+### Changed
+- Database schema v5 (`0005_resources.sql`): `file_blobs`, `resources`, `tags`, `resource_tags`, `collections`, `collection_items`, `lesson_resources`. Upgrading takes a `pre_migration` backup first (tested on a copy of a v3 workspace).
+- Trash covers resources (they leave lessons while in the Trash and come back on restore). Deleting a course keeps its resources, without a course. Stored files nobody uses any more are removed after a permanent delete and at start-up.
+
+## Milestone 2, Calendar (2026-12-18)
 
 ### Added
 - **Calendar** (Planning → Calendar): day, week, month, semester and year views. Courses keep their colours; holidays and breaks are shaded; deadlines show as flags. Today, previous and next, and a click on any day opens it.

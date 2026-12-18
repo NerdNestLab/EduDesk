@@ -163,8 +163,78 @@ pub struct Lesson {
     pub components: Vec<LessonComponent>,
     #[serde(default)]
     pub sections: LessonSections,
+    /// Resources the lesson uses or cites, in order.
+    #[serde(default)]
+    pub resources: Vec<LessonResource>,
     #[serde(default)]
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonResource {
+    pub resource_id: String,
+    /// Where in the resource: "p. 12", "ch. 3", "00:14:20". Empty for the whole work.
+    #[serde(default)]
+    pub locator: String,
+}
+
+/// A stored file, kept once per content (sha256) under `<data>/files/`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobInfo {
+    pub sha256: String,
+    #[serde(default)]
+    pub size_bytes: i64,
+    #[serde(default)]
+    pub ext: String,
+    #[serde(default)]
+    pub mime: String,
+    /// `pending`, `done`, `none` (no text in this kind of file) or `failed`.
+    #[serde(default)]
+    pub text_status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resource {
+    pub id: String,
+    pub title: String,
+    /// document, slides, spreadsheet, image, audio, video, article, book, chapter, webpage, link, other
+    pub kind: String,
+    #[serde(default)]
+    pub course_id: Option<String>,
+    /// The stored file, if any. Only `sha256` is read when saving; files are added by importing.
+    #[serde(default)]
+    pub blob: Option<BlobInfo>,
+    #[serde(default)]
+    pub original_name: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub doi: Option<String>,
+    /// Citation metadata as a CSL-JSON object.
+    #[serde(default)]
+    pub citation: Option<serde_json::Value>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub collection_ids: Vec<String>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub position: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -271,6 +341,10 @@ pub struct WorkspaceData {
     pub events: Vec<CalendarEvent>,
     pub holidays: Vec<Holiday>,
     pub deadlines: Vec<Deadline>,
+    #[serde(default)]
+    pub resources: Vec<Resource>,
+    #[serde(default)]
+    pub collections: Vec<Collection>,
 }
 
 /// Everything the UI needs at start-up.
@@ -297,15 +371,43 @@ pub struct Snapshot {
 #[serde(tag = "op", rename_all = "camelCase")]
 #[allow(clippy::enum_variant_names)]
 pub enum Op {
-    UpsertYear { year: AcademicYear },
-    UpsertTerm { term: Term },
-    UpsertCourse { course: Course },
-    UpsertUnit { unit: Unit },
-    UpsertChapter { chapter: Chapter },
-    UpsertLesson { lesson: Lesson },
-    UpsertDeadline { deadline: Deadline },
-    UpsertEvent { event: CalendarEvent },
-    UpsertHoliday { holiday: Holiday },
+    UpsertYear {
+        year: AcademicYear,
+    },
+    UpsertTerm {
+        term: Term,
+    },
+    UpsertCourse {
+        course: Course,
+    },
+    UpsertUnit {
+        unit: Unit,
+    },
+    UpsertChapter {
+        chapter: Chapter,
+    },
+    UpsertLesson {
+        lesson: Lesson,
+    },
+    UpsertDeadline {
+        deadline: Deadline,
+    },
+    UpsertEvent {
+        event: CalendarEvent,
+    },
+    UpsertHoliday {
+        holiday: Holiday,
+    },
+    UpsertResource {
+        resource: Resource,
+    },
+    UpsertCollection {
+        collection: Collection,
+    },
+    /// Removes the collection only; its resources stay in the library.
+    DeleteCollection {
+        id: String,
+    },
 }
 
 impl Op {
@@ -321,6 +423,9 @@ impl Op {
             Op::UpsertDeadline { deadline } => format!("deadline:{}", deadline.id),
             Op::UpsertEvent { event } => format!("event:{}", event.id),
             Op::UpsertHoliday { holiday } => format!("holiday:{}", holiday.id),
+            Op::UpsertResource { resource } => format!("resource:{}", resource.id),
+            Op::UpsertCollection { collection } => format!("collection:{}", collection.id),
+            Op::DeleteCollection { id } => format!("collection:{id}"),
         }
     }
 
@@ -333,10 +438,13 @@ impl Op {
             Op::UpsertChapter { chapter } => (Kind::Chapter, &chapter.id),
             Op::UpsertLesson { lesson } => (Kind::Lesson, &lesson.id),
             Op::UpsertDeadline { deadline } => (Kind::Deadline, &deadline.id),
+            Op::UpsertResource { resource } => (Kind::Resource, &resource.id),
             Op::UpsertEvent { .. }
             | Op::UpsertHoliday { .. }
             | Op::UpsertYear { .. }
-            | Op::UpsertTerm { .. } => return None,
+            | Op::UpsertTerm { .. }
+            | Op::UpsertCollection { .. }
+            | Op::DeleteCollection { .. } => return None,
         })
     }
 }

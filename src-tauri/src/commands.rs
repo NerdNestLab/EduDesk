@@ -4,12 +4,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::backup::{self, BackupInfo};
 use crate::db::{self, SCHEMA_VERSION};
 use crate::error::{AppError, AppResult, invalid};
+use crate::library::{self, ImportOptions, ImportReport as LibraryImport};
 use crate::models::*;
 use crate::repo::{self, ImportReport};
 use crate::search::{self, Hit};
@@ -225,7 +226,9 @@ pub async fn trash_delete(state: St<'_>, kind: String, id: String) -> AppResult<
                 "pre_delete",
                 Some("Before deleting an item from the Trash".into()),
             )?;
-            trash::delete_forever(c, kind, &id)
+            trash::delete_forever(c, kind, &id)?;
+            library::remove_unused_files(c, &st.paths.data_dir)?;
+            Ok(())
         })
     })
     .await
@@ -242,7 +245,9 @@ pub async fn trash_empty(state: St<'_>) -> AppResult<usize> {
                 "pre_delete",
                 Some("Before emptying the Trash".into()),
             )?;
-            trash::purge(c, None)
+            let n = trash::purge(c, None)?;
+            library::remove_unused_files(c, &st.paths.data_dir)?;
+            Ok(n)
         })
     })
     .await
@@ -348,4 +353,166 @@ pub async fn file_save_text(
     std::fs::rename(&tmp, &path)?;
     log::info!("saved {}", path.display());
     Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
+}
+
+// ───────────────────────────── Resource library ─────────────────────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryInfo {
+    /// Folder of the file store (for previews through the asset protocol).
+    files_dir: String,
+    path_separator: &'static str,
+    importing: bool,
+    indexing: bool,
+}
+
+#[tauri::command]
+pub async fn library_info(state: St<'_>) -> AppResult<LibraryInfo> {
+    use std::sync::atomic::Ordering;
+    Ok(LibraryInfo {
+        files_dir: library::files_dir(&state.paths.data_dir)
+            .display()
+            .to_string(),
+        path_separator: std::path::MAIN_SEPARATOR_STR,
+        importing: state.importing.load(Ordering::Relaxed),
+        indexing: state.indexing.load(Ordering::Relaxed),
+    })
+}
+
+/// Extract text from stored files in the background, telling the UI as each one finishes.
+pub fn start_text_indexer(app: AppHandle, st: Arc<AppState>) {
+    use std::sync::atomic::Ordering;
+    if st.indexing.swap(true, Ordering::SeqCst) {
+        return; // already running; it picks up new files before it stops
+    }
+    std::thread::spawn(move || {
+        library::index_pending_text(&st, |t| {
+            let _ = app.emit("library://text-indexed", t);
+        });
+        st.indexing.store(false, Ordering::SeqCst);
+        let _ = app.emit("library://indexing-done", ());
+    });
+}
+
+/// Ask for files (`mode` = "files") or a folder ("folder"), then add them to the library.
+/// Progress arrives as `library://import-progress` events. `None` when the dialog was cancelled.
+#[tauri::command]
+pub async fn resources_import(
+    app: AppHandle,
+    state: St<'_>,
+    mode: String,
+    options: ImportOptions,
+) -> AppResult<Option<LibraryImport>> {
+    use std::sync::atomic::Ordering;
+    use tauri_plugin_dialog::DialogExt;
+    if state.health().read_only_reason.is_some() {
+        return state.with_write(|_| Ok(None)); // the read-only error, before any dialog
+    }
+    if state.importing.swap(true, Ordering::SeqCst) {
+        return invalid("Another import is still running.");
+    }
+    struct Done<'a>(&'a AtomicFlag);
+    type AtomicFlag = std::sync::atomic::AtomicBool;
+    impl Drop for Done<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let _done = Done(&state.importing);
+    state.import_cancel.store(false, Ordering::SeqCst);
+
+    let picker = app.clone();
+    let folder = mode == "folder";
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let dialog = picker.dialog().file();
+        if folder {
+            dialog.blocking_pick_folder().map(|f| vec![f])
+        } else {
+            dialog.blocking_pick_files()
+        }
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("file dialog failed: {e}")))?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let paths: Vec<std::path::PathBuf> = picked
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect();
+
+    let emitter = app.clone();
+    let report = blocking(&state, move |st| {
+        let (files, over_limit) = library::collect_files(&paths);
+        let mut report = library::import_files(
+            st,
+            &files,
+            &options,
+            |p| {
+                let _ = emitter.emit("library://import-progress", p);
+            },
+            &st.import_cancel,
+        )?;
+        report.over_limit = over_limit;
+        Ok(report)
+    })
+    .await?;
+    log::info!(
+        "library import: {} added, {} duplicates, {} failed",
+        report.added.len(),
+        report.duplicates.len(),
+        report.failed.len()
+    );
+    start_text_indexer(app, state.inner().clone());
+    Ok(Some(report))
+}
+
+#[tauri::command]
+pub async fn resources_import_cancel(state: St<'_>) -> AppResult<()> {
+    state
+        .import_cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// Open a resource's file in the default app (a read-only copy; the store is never changed).
+#[tauri::command]
+pub async fn resource_open(app: AppHandle, state: St<'_>, id: String) -> AppResult<()> {
+    let copy = blocking(&state, move |st| {
+        let (path, name) = st.with_conn(|c| library::resource_file(c, &st.paths.data_dir, &id))?;
+        Ok(library::open_copy(&st.paths.data_dir, &path, &name)?)
+    })
+    .await?;
+    app.opener()
+        .open_path(copy.display().to_string(), None::<&str>)
+        .map_err(|e| AppError::Unavailable(format!("no app could open this file: {e}")))
+}
+
+/// The start of the text EduDesk read from a resource's file (preview).
+#[tauri::command]
+pub async fn resource_text(state: St<'_>, id: String) -> AppResult<Option<String>> {
+    state.with_conn(|c| library::text_preview(c, &id, 20_000))
+}
+
+/// Look up citation details for a DOI or web address the teacher typed (network, on request).
+#[tauri::command]
+pub async fn citation_lookup(input: String) -> AppResult<crate::citation::Lookup> {
+    tauri::async_runtime::spawn_blocking(move || crate::citation::lookup(&input))
+        .await
+        .map_err(|e| AppError::Unavailable(format!("background task failed: {e}")))?
+}
+
+/// Open a resource's web address in the default browser. Only http and https are opened.
+#[tauri::command]
+pub async fn open_url(app: AppHandle, url: String) -> AppResult<()> {
+    let u = url.trim();
+    if !(u.starts_with("https://") || u.starts_with("http://"))
+        || u.chars().any(char::is_whitespace)
+    {
+        return invalid("Only web addresses (http or https) can be opened.");
+    }
+    app.opener()
+        .open_url(u, None::<&str>)
+        .map_err(|e| AppError::Unavailable(format!("could not open the browser: {e}")))
 }
