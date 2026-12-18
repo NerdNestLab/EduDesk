@@ -1,13 +1,43 @@
 import clsx from "clsx";
-import { CornerDownLeft, FileText, FolderOpen, Moon, PanelLeft, Search, Sparkles, Sun } from "lucide-react";
+import { BookMarked, CalendarClock, CornerDownLeft, FileText, FolderOpen, Library, ListTree, Moon, PanelLeft, Search, Sparkles, Sun, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { Kbd } from "@/components/ui";
 import { MODULES } from "@/core/modules/registry";
 import { useUI } from "@/core/state/ui";
 import { useWorkspace } from "@/core/data/store";
+import { api, isDesktop, type SearchHit } from "@/core/data/backend";
 
-interface Cmd { id: string; group: string; label: string; hint?: string; icon: ReactNode; run: () => void }
+interface Cmd { id: string; group: string; label: string; hint?: string; detail?: ReactNode; icon: ReactNode; run: () => void }
+
+const HIT_ICON = { course: FolderOpen, unit: ListTree, chapter: BookMarked, lesson: FileText, deadline: CalendarClock, resource: Library } as const;
+
+/** Render a search snippet, highlighting the parts between \u0002 and \u0003. */
+function Snippet({ text }: { text: string }) {
+  const parts = text.split(/(\u0002[^\u0003]*\u0003)/);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("\u0002") ? <mark key={i} className="rounded-sm bg-accent/25 px-0.5 text-fg">{p.slice(1, -1)}</mark> : <span key={i}>{p}</span>,
+      )}
+    </>
+  );
+}
+
+/** Full-text matches from the database (desktop), debounced while typing. */
+function useContentSearch(q: string): SearchHit[] {
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  useEffect(() => {
+    const query = q.trim();
+    if (!isDesktop || query.length < 2) { setHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      api.search(query, 15).then((h) => { if (live) setHits(h); }, () => { if (live) setHits([]); });
+    }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [q]);
+  return hits;
+}
 
 export function CommandPalette() {
   const open = useUI((s) => s.commandOpen);
@@ -41,6 +71,7 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
       { id: "a-dark", group: "Actions", label: "Use dark theme", icon: <Moon size={16} />, run: () => setTheme("dark") },
       { id: "a-light", group: "Actions", label: "Use light theme", icon: <Sun size={16} />, run: () => setTheme("light") },
       { id: "a-sidebar", group: "Actions", label: "Toggle sidebar", hint: "Ctrl B", icon: <PanelLeft size={16} />, run: toggleSidebar },
+      { id: "a-trash", group: "Actions", label: "Open Trash", icon: <Trash2 size={16} />, run: () => navigate("settings", { section: "trash" }) },
     );
     if (enabled.includes("ai-assistant")) {
       cmds.push({ id: "a-ai", group: "Actions", label: "Open AI assistant", hint: "Ctrl J", icon: <Sparkles size={16} />, run: () => setRightPanel(true) });
@@ -61,11 +92,41 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
     return cmds;
   }, [enabled, courses, lessons, navigate, setTheme, toggleSidebar, setRightPanel]);
 
+  const hits = useContentSearch(q);
+  const units = useWorkspace((s) => s.units);
+  const chapters = useWorkspace((s) => s.chapters);
+
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
     const list = s ? all.filter((c) => `${c.label} ${c.hint ?? ""} ${c.group}`.toLowerCase().includes(s)) : all.filter((c) => c.group !== "Lessons");
-    return list.slice(0, 40);
-  }, [q, all]);
+    const shown = list.slice(0, 30);
+    // Matches inside content (objectives, notes, sections…) that the name search did not already list.
+    const seen = new Set(shown.map((c) => c.id));
+    const content: Cmd[] = hits
+      // Already listed by name: only worth repeating when the match is in its content.
+      .filter((h) => !seen.has(h.kind === "course" ? `c-${h.id}` : `l-${h.id}`) || h.snippet.includes("\u0002"))
+      .map((h) => {
+        const course = courses.find((c) => c.id === h.courseId);
+        const I = HIT_ICON[h.kind];
+        const unitId = h.kind === "unit" ? h.id : h.kind === "chapter" ? chapters.find((c) => c.id === h.id)?.unitId : undefined;
+        return {
+          id: `h-${h.kind}-${h.id}`,
+          group: "In your content",
+          label: h.title || "Untitled",
+          hint: course?.code,
+          detail: h.snippet.includes("\u0002") ? <Snippet text={h.snippet} /> : undefined,
+          icon: <I size={16} style={course ? { color: course.color } : undefined} />,
+          run: () => {
+            if (h.kind === "lesson") navigate("lessons", { lessonId: h.id });
+            else if (h.kind === "resource") navigate("library", { resourceId: h.id });
+            else if (h.kind === "course") navigate("courses", { courseId: h.id });
+            else if (h.courseId) navigate("courses", { courseId: h.courseId, tab: "curriculum", ...(unitId && units.some((u) => u.id === unitId) ? { focus: unitId } : {}) });
+            else navigate("dashboard");
+          },
+        };
+      });
+    return [...shown, ...content];
+  }, [q, all, hits, courses, units, chapters, navigate]);
 
   useEffect(() => setIdx(0), [q]);
   useEffect(() => {
@@ -99,7 +160,7 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search modules, courses, lessons and actions…"
+            placeholder={isDesktop ? "Search courses, lessons, objectives, notes and actions…" : "Search modules, courses, lessons and actions…"}
             className="h-13 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-subtle"
             aria-label="Search"
           />
@@ -120,12 +181,16 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
                   onMouseMove={() => setIdx(i)}
                   onClick={() => run(c)}
                   className={clsx(
-                    "flex h-9.5 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px]",
+                    "flex w-full items-center gap-3 rounded-lg px-3 text-left text-[13px]",
+                    c.detail ? "py-1.5" : "h-9.5",
                     i === idx ? "bg-accent-soft text-fg" : "text-muted",
                   )}
                 >
                   <span className={i === idx ? "text-accent" : "text-subtle"}>{c.icon}</span>
-                  <span className="truncate">{c.label}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{c.label}</span>
+                    {c.detail && <span className="block truncate text-[11.5px] text-subtle">{c.detail}</span>}
+                  </span>
                   {c.hint && <span className="ml-auto text-[11px] text-subtle">{c.hint}</span>}
                   {i === idx && <CornerDownLeft size={14} className="ml-2 text-subtle" />}
                 </button>

@@ -10,9 +10,10 @@ import { api, errorMessage, isDesktop, type Draft, type Op } from "./backend";
  * If EduDesk is killed in between, the drafts are still there at the next start and the
  * recovery dialog offers them back.
  *
- * Because every op is a complete upsert (there are no deletes yet), a batch can be sorted by
- * dependency — courses before units before chapters before lessons — and still mean the same
- * thing. Revisit this when delete ops are added.
+ * Every op is a complete upsert, except `deleteCollection`, which shares its key with the
+ * collection's upsert so only the newest of the two is kept. A batch can therefore be sorted by
+ * dependency — courses before units before chapters before lessons, collections before the
+ * resources filed in them, deletes last — and still mean the same thing.
  */
 
 export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
@@ -27,28 +28,53 @@ interface SaveStatus {
 
 export const useSaveStatus = create<SaveStatus>(() => ({ state: "idle", error: null, savedAt: null, readOnly: null }));
 
-const RANK: Record<Op["op"], number> = { upsertCourse: 0, upsertUnit: 1, upsertChapter: 2, upsertLesson: 3, upsertDeadline: 4 };
+const RANK: Record<Op["op"], number> = {
+  upsertYear: 0, upsertTerm: 1, upsertCourse: 2, upsertUnit: 3, upsertChapter: 4, upsertLesson: 5,
+  upsertDeadline: 6, upsertHoliday: 7, upsertEvent: 8,
+  // A resource names its collections, which must exist when it is saved.
+  upsertCollection: 9, upsertResource: 10, deleteCollection: 11,
+};
+const rankOf = (op: Op) => RANK[op.op] * 2 + (op.op === "upsertEvent" && op.event.seriesId ? 1 : 0);
+
+/** Parents before children (a repeating series before its moved occurrences), so rows insert in a valid order. */
+export function byDependency(a: Op, b: Op): number {
+  return rankOf(a) - rankOf(b);
+}
 const APPLY_DELAY_MS = 400;
 const DRAFT_DELAY_MS = 60;
 
 export function keyOf(op: Op): string {
   switch (op.op) {
+    case "upsertYear": return `year:${op.year.id}`;
+    case "upsertTerm": return `term:${op.term.id}`;
     case "upsertCourse": return `course:${op.course.id}`;
     case "upsertUnit": return `unit:${op.unit.id}`;
     case "upsertChapter": return `chapter:${op.chapter.id}`;
     case "upsertLesson": return `lesson:${op.lesson.id}`;
     case "upsertDeadline": return `deadline:${op.deadline.id}`;
+    case "upsertEvent": return `event:${op.event.id}`;
+    case "upsertHoliday": return `holiday:${op.holiday.id}`;
+    case "upsertResource": return `resource:${op.resource.id}`;
+    case "upsertCollection": return `collection:${op.collection.id}`;
+    case "deleteCollection": return `collection:${op.id}`;
   }
 }
 
 /** Human-readable name of what an op changes (shown in the recovery dialog). */
 export function labelOf(op: Op): string {
   switch (op.op) {
+    case "upsertYear": return `Academic year · ${op.year.name}`;
+    case "upsertTerm": return `Term · ${op.term.name}`;
     case "upsertCourse": return `Course · ${[op.course.code, op.course.name].filter(Boolean).join(" ")}`;
     case "upsertUnit": return `Unit · ${op.unit.title}`;
     case "upsertChapter": return `Chapter · ${op.chapter.title}`;
     case "upsertLesson": return `Lesson · ${op.lesson.title || "Untitled lesson"}`;
     case "upsertDeadline": return `Deadline · ${op.deadline.title}`;
+    case "upsertEvent": return `Event · ${op.event.title}`;
+    case "upsertHoliday": return `Holiday · ${op.holiday.title}`;
+    case "upsertResource": return `Resource · ${op.resource.title}`;
+    case "upsertCollection": return `Collection · ${op.collection.name}`;
+    case "deleteCollection": return "Collection removed";
   }
 }
 
@@ -100,7 +126,7 @@ function flushDrafts() {
 export function flush(): Promise<void> {
   if (applyTimer) { clearTimeout(applyTimer); applyTimer = null; }
   if (pending.size === 0) return chain;
-  const batch = [...pending.values()].sort((a, b) => RANK[a.op] - RANK[b.op]);
+  const batch = [...pending.values()].sort(byDependency);
   pending.clear();
   // Drafts for these entities would be deleted by this very save; no need to write them.
   for (const op of batch) pendingDrafts.delete(keyOf(op));

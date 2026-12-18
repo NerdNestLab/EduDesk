@@ -2,7 +2,7 @@
 
 **A local-first, modular teaching management studio** for K–12 teachers and university professors: courses and curriculum, lesson planning, calendar, resources, assessments, students and an optional, provider-independent AI assistant, all on your own computer.
 
-> **Status: Milestone 1, local data.** The desktop app saves everything to a SQLite database on your computer, with automatic backups, crash recovery and a first-run setup. The browser tab (`npm run dev`) is an interface preview that saves nothing. Details and next steps: `docs/09-initial-implementation-plan.md` §9.3.1.
+> **Status: Milestone 3, Resources & Files.** The desktop app saves everything to a SQLite database on your computer, with automatic backups, crash recovery, a first-run setup, a 30-day Trash, full-text search and built-in lesson templates. The Calendar has day to year views, repeating classes, holidays, drag-and-drop lesson scheduling and .ics import and export. The Library stores files once (duplicates recognised), searches the text inside them, previews them, looks up citations from a DOI or web address, and lets lessons cite resources in APA or MLA. The browser tab (`npm run dev`) is an interface preview that saves nothing. Details and next steps: `docs/09-initial-implementation-plan.md` §9.3.4 and `CHANGELOG.md`.
 
 ## Run it
 

@@ -1,10 +1,15 @@
 mod backup;
+mod citation;
 mod commands;
 mod db;
 mod error;
+mod extract;
+mod library;
 mod models;
 mod repo;
+mod search;
 mod state;
+mod trash;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,7 +41,7 @@ fn open_state(app: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error::Er
     let opened = db::open(&db_path, |conn, from| {
         backup::create(conn, &backups_dir, "pre_migration", Some(format!("Before upgrading from schema v{from}"))).map(|_| ())
     })
-    .map(|(conn, report)| {
+    .map(|(mut conn, report)| {
         log::info!("database ready at {} (created: {}, migrated from: {:?})", db_path.display(), report.created, report.migrated_from);
         health.unclean_shutdown = repo::get_meta(&conn, SESSION_KEY).ok().flatten().is_some();
         if health.unclean_shutdown {
@@ -52,6 +57,16 @@ fn open_state(app: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error::Er
             let _ = repo::set_meta(&conn, SESSION_KEY, &db::now());
             if repo::get_meta(&conn, "created_with_version").ok().flatten().is_none() {
                 let _ = repo::set_meta(&conn, "created_with_version", env!("CARGO_PKG_VERSION"));
+            }
+            empty_expired_trash(&mut conn, &backups_dir);
+            match library::remove_unused_files(&conn, &data_dir) {
+                Ok(0) => {}
+                Ok(n) => log::info!("removed {n} stored file(s) no resource uses"),
+                Err(e) => log::warn!("could not tidy the file store: {e}"),
+            }
+            match search::rebuild(&conn) {
+                Ok(n) => log::info!("search index rebuilt ({n} entries)"),
+                Err(e) => log::warn!("search index could not be rebuilt: {e}"),
             }
         }
         conn
@@ -69,6 +84,29 @@ fn open_state(app: &tauri::AppHandle) -> Result<AppState, Box<dyn std::error::Er
         opened,
         health,
     ))
+}
+
+/// Items stay in the Trash for 30 days; older ones are deleted at start-up, after a safety backup.
+fn empty_expired_trash(conn: &mut rusqlite::Connection, backups_dir: &std::path::Path) {
+    let cutoff = trash::expiry_cutoff();
+    match trash::count_older_than(conn, &cutoff) {
+        Ok(0) => {}
+        Ok(n) => {
+            let note = format!(
+                "Before emptying {n} item(s) older than {} days from the Trash",
+                trash::RETENTION_DAYS
+            );
+            if let Err(e) = backup::create(conn, backups_dir, "pre_delete", Some(note)) {
+                log::warn!("expired Trash items kept: the safety backup failed ({e})");
+                return;
+            }
+            match trash::purge(conn, Some(&cutoff)) {
+                Ok(n) => log::info!("deleted {n} expired item(s) from the Trash"),
+                Err(e) => log::warn!("could not empty expired Trash items: {e}"),
+            }
+        }
+        Err(e) => log::warn!("could not check the Trash: {e}"),
+    }
 }
 
 /// Log panics (with location) to the log file before the default handler runs.
@@ -153,6 +191,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(if cfg!(debug_assertions) {
@@ -164,7 +203,12 @@ pub fn run() {
         )
         .setup(|app| {
             let st = Arc::new(open_state(app.handle())?);
+            // The web view may show stored library files (images, PDFs, media), and nothing else.
+            let files = library::files_dir(&st.paths.data_dir);
+            std::fs::create_dir_all(&files)?;
+            app.asset_protocol_scope().allow_directory(&files, true)?;
             start_backup_scheduler(st.clone());
+            commands::start_text_indexer(app.handle().clone(), st.clone());
             app.manage(st);
             Ok(())
         })
@@ -174,6 +218,12 @@ pub fn run() {
             commands::workspace_import,
             commands::workspace_mark_initialized,
             commands::sample_remove,
+            commands::trash_move,
+            commands::trash_list,
+            commands::trash_restore,
+            commands::trash_delete,
+            commands::trash_empty,
+            commands::search_content,
             commands::drafts_save,
             commands::drafts_clear,
             commands::settings_set,
@@ -186,6 +236,15 @@ pub fn run() {
             commands::backup_delete,
             commands::backup_restore,
             commands::open_folder,
+            commands::file_open_text,
+            commands::file_save_text,
+            commands::library_info,
+            commands::resources_import,
+            commands::resources_import_cancel,
+            commands::resource_open,
+            commands::resource_text,
+            commands::citation_lookup,
+            commands::open_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while building EduDesk");

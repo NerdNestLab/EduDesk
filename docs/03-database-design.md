@@ -364,10 +364,37 @@ CREATE VIRTUAL TABLE search_index USING fts5(
 ```
 
 Notes:
-- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions.
+- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions. *(Milestone 1.5: built-ins are app constants for now; see `docs/adr/0001-trash-search-templates.md` §3.)*
 - **The backup catalog is deliberately not stored in the DB.** A restore replaces the DB, so the catalog lives in sidecar `.json` files next to each backup.
 - Hierarchy rules enforced in Rust: a child kind's rank must be lower than its parent's (unit > chapter > topic > lesson), and lessons are leaves. Moving a subtree to another course updates `course_id` recursively with a recursive CTE in one transaction.
 - **Copy from master**: a deep copy with new ULIDs that sets `origin_id` on nodes, lessons (via node), and outcomes. Options: include lesson content, include outcomes and links, keep a link to the master. **Duplicate course**: the same engine plus an optional date shift.
+
+## 3.3a Calendar schema: `migrations/0004_calendar.sql` (Milestone 2)
+
+The calendar as built differs from the ER diagram above in two ways (see `docs/adr/0002-calendar.md`):
+- `calendar_events` belong to a course (or none), not to a term; a repeating event's dates come from its own `start_date` and `rrule`. Lessons are not linked by a foreign key: a lesson has a date, and one that starts inside a class of its course is shown on that class.
+- Repetition follows RFC 5545: `rrule`, `exdates` (JSON list of skipped dates), and changed occurrences as separate rows with `series_id` → the series and `recurrence_date` (the date they replace). `skip_holidays` makes a series skip days in `holidays`.
+
+| Table | Key columns |
+|---|---|
+| `calendar_events` | `course_id` (nullable), `title`, `kind` (class, lab, office-hours, meeting, journal-club, exam, other), `start_date`, `end_date`, `start_time` / `end_time` (both null = all day), `rrule`, `exdates`, `skip_holidays`, `location`, `notes`, `series_id`, `recurrence_date`, `ics_uid` (unique, from imports), `is_sample`, `deleted_at` |
+| `holidays` | `title`, `start_date`, `end_date` (inclusive), `kind` (holiday, break, no-classes), `ics_uid`, `is_sample`, `deleted_at` |
+
+`schedule_slots` (weekly slots without dates) was converted into weekly events and dropped by this migration.
+
+## 3.3b Resource library schema: `migrations/0005_resources.sql` (Milestone 3)
+
+Files are stored once, by content (see `docs/adr/0003-resources-files-citations.md`): `<data>/files/<first two hex digits>/<sha256>.<ext>`. Citations are CSL-JSON in `resources.csl_json` instead of a separate `citations` table.
+
+| Table | Key columns |
+|---|---|
+| `file_blobs` | `sha256` (PK), `size_bytes`, `ext`, `mime`, `text_content`, `text_status` (pending, done, none, failed), `created_at` |
+| `resources` | `kind` (document, slides, spreadsheet, image, audio, video, article, book, chapter, webpage, link, other), `title`, `course_id` (nullable, `ON DELETE SET NULL`), `blob_sha256` → `file_blobs`, `original_name`, `url`, `doi` (normalised, lower case), `csl_json`, `notes`, `is_sample`, `deleted_at` |
+| `tags`, `resource_tags` | tag names unique without regard to case; unused tags are removed |
+| `collections`, `collection_items` | `name`, `position`; deleting a collection keeps its resources |
+| `lesson_resources` | `lesson_id`, `resource_id`, `position`, `locator` (pages, chapter, timestamp) |
+
+Search indexes a resource's title, notes, file name, DOI, citation authors, container title, publisher, tags and the first 300,000 characters of its file's text.
 
 ## 3.4 Migration strategy
 

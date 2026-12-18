@@ -14,6 +14,18 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0001_foundation.sql"),
     ),
     ("0002_drafts", include_str!("../migrations/0002_drafts.sql")),
+    (
+        "0003_trash_search",
+        include_str!("../migrations/0003_trash_search.sql"),
+    ),
+    (
+        "0004_calendar",
+        include_str!("../migrations/0004_calendar.sql"),
+    ),
+    (
+        "0005_resources",
+        include_str!("../migrations/0005_resources.sql"),
+    ),
 ];
 
 /// Schema version this build understands.
@@ -118,7 +130,7 @@ fn migrate(conn: &Connection, from: i64) -> AppResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -147,16 +159,22 @@ mod tests {
         assert_eq!(report.migrated_from, None);
     }
 
+    /// A database exactly as an older build (knowing only the first `n` migrations) left it.
+    pub(crate) fn database_at_version(path: &Path, n: usize) -> Connection {
+        let c = Connection::open(path).unwrap();
+        apply_pragmas(&c).unwrap();
+        for (_, sql) in &MIGRATIONS[..n] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", n as i64).unwrap();
+        c
+    }
+
     #[test]
     fn older_database_is_backed_up_then_upgraded() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.db");
-        {
-            let (c, _) = open(&path, |_, _| Ok(())).unwrap();
-            // Pretend this file was made by a build that only knew migration 1.
-            c.execute_batch("DROP TABLE drafts; PRAGMA user_version = 1;")
-                .unwrap();
-        }
+        drop(database_at_version(&path, 1));
         let mut seen = None;
         let (conn, report) = open(&path, |_, v| {
             seen = Some(v);
@@ -169,6 +187,88 @@ mod tests {
             .query_row("SELECT count(*) FROM drafts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(drafts, 0);
+    }
+
+    #[test]
+    fn weekly_slots_become_weekly_events_for_their_term() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let c = database_at_version(&path, 3);
+            c.execute_batch(
+                "INSERT INTO academic_years (id, name, start_date, end_date) VALUES ('y', '2026', '2026-08-24', '2027-05-14');
+                 INSERT INTO terms (id, academic_year_id, name, start_date, end_date) VALUES ('t', 'y', 'Fall', '2026-08-24', '2026-12-23');
+                 INSERT INTO courses (id, term_id, code, name) VALUES ('c', 't', 'BIO 201', 'Cell Biology');
+                 INSERT INTO schedule_slots (id, course_id, title, kind, weekday, start_time, end_time, room, is_sample) VALUES
+                   ('mon', 'c', 'Lecture', 'class', 1, '09:00', '09:50', 'SCI 204', 1),
+                   ('fri', 'c', 'Lab', 'lab', 5, '11:00', '12:50', NULL, 0),
+                   ('sun', NULL, 'Office hours', 'office-hours', 7, '15:00', '16:00', 'SCI 310', 0);",
+            )
+            .unwrap();
+        }
+        let (conn, _) = open(&path, |_, _| Ok(())).unwrap();
+        let rows: Vec<(String, String, String, String, String, i64)> = conn
+            .prepare("SELECT id, start_date, start_time, rrule, location, is_sample FROM calendar_events ORDER BY start_date")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let week = "FREQ=WEEKLY;UNTIL=20261223";
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "mon".into(),
+                    "2026-08-24".into(),
+                    "09:00".into(),
+                    week.into(),
+                    "SCI 204".into(),
+                    1
+                ),
+                (
+                    "fri".into(),
+                    "2026-08-28".into(),
+                    "11:00".into(),
+                    week.into(),
+                    "".into(),
+                    0
+                ),
+                // No course: it runs through the academic years on file.
+                (
+                    "sun".into(),
+                    "2026-08-30".into(),
+                    "15:00".into(),
+                    "FREQ=WEEKLY;UNTIL=20270514".into(),
+                    "SCI 310".into(),
+                    0
+                ),
+            ]
+        );
+        let gone: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'schedule_slots'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(gone, 0);
+    }
+
+    #[test]
+    fn every_older_version_upgrades_cleanly() {
+        for n in 1..MIGRATIONS.len() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("t.db");
+            drop(database_at_version(&path, n));
+            let (conn, report) = open(&path, |_, _| Ok(())).unwrap();
+            assert_eq!(report.migrated_from, Some(n as i64));
+            assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
+            let ok: String = conn
+                .query_row("PRAGMA quick_check", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(ok, "ok", "upgrade from v{n}");
+        }
     }
 
     #[test]
