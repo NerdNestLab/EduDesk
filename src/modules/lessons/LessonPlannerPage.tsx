@@ -4,6 +4,7 @@ import {
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
   Redo2, Search, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
+import { moveToTrash } from "@/core/data/trash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, EmptyState, IconButton, inputClass, textareaClass } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
@@ -207,6 +208,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
         { id: "undo", label: "Undo", icon: Undo2, shortcut: "Ctrl Z", disabled: !history.canUndo, onClick: history.undo },
         { id: "redo", label: "Redo", icon: Redo2, shortcut: "Ctrl Y", disabled: !history.canRedo, onClick: history.redo },
         { id: "dup", label: "Duplicate lesson", icon: Copy, onClick: () => { const d = duplicateLesson(lessonId); if (d) navigate("lessons", { lessonId: d.id }); } },
+        { id: "trash", label: "Move lesson to Trash", icon: Trash2, onClick: () => void moveToTrash("lesson", lessonId) },
         { id: "fav", label: fav ? "Remove from favorites" : "Add to favorites", icon: Star, onClick: () => toggleFavorite({ kind: "lesson", id: lessonId, title: lesson.title, color: course?.color }) },
         { id: "export", label: "Export PDF / DOCX", icon: FileDown, disabled: true, reason: "available in Milestone 2", onClick: () => {} },
       ] : [],

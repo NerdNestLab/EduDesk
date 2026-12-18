@@ -1,0 +1,451 @@
+//! Trash: soft delete, restore and permanent deletion.
+//!
+//! Moving a unit, chapter or lesson to the Trash stamps it *and everything inside it* with the
+//! same `deleted_at`, so the loaders only have to check each row's own flag, and restoring the
+//! item brings back exactly what was trashed with it (not things trashed separately earlier).
+//! A trashed course hides its whole content through the course's own flag.
+//! Items stay in the Trash for 30 days, then `purge_expired` deletes them for good.
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::Serialize;
+
+use crate::db::now;
+use crate::error::{AppError, AppResult};
+use crate::search;
+
+pub const RETENTION_DAYS: i64 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Course,
+    Unit,
+    Chapter,
+    Lesson,
+    Deadline,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> AppResult<Self> {
+        Ok(match s {
+            "course" => Kind::Course,
+            "unit" => Kind::Unit,
+            "chapter" => Kind::Chapter,
+            "lesson" => Kind::Lesson,
+            "deadline" => Kind::Deadline,
+            other => {
+                return Err(AppError::Validation(format!(
+                    "cannot move a {other} to the Trash"
+                )));
+            }
+        })
+    }
+    fn node_kind(self) -> Option<&'static str> {
+        match self {
+            Kind::Unit => Some("unit"),
+            Kind::Chapter => Some("chapter"),
+            Kind::Lesson => Some("lesson"),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItem {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    /// The course it belongs to (for units, chapters, lessons and deadlines).
+    pub course: Option<String>,
+    pub color: Option<String>,
+    /// Units/chapters/lessons trashed together with this item.
+    pub contains: i64,
+    pub deleted_at: String,
+}
+
+fn tx(conn: &mut Connection) -> AppResult<Transaction<'_>> {
+    Ok(conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?)
+}
+
+/// The node and all its descendants (recursive CTE body; bind ?1 = node id).
+const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
+    SELECT id FROM curriculum_nodes WHERE id = ?1
+    UNION ALL SELECT n.id FROM curriculum_nodes n JOIN sub ON n.parent_id = sub.id)";
+
+fn not_found(kind: Kind, id: &str) -> AppError {
+    AppError::NotFound(format!("{kind:?} {id}").to_lowercase())
+}
+
+pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
+    let tx = tx(conn)?;
+    let ts = now();
+    let changed = match kind {
+        Kind::Course => tx.execute(
+            "UPDATE courses SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        Kind::Deadline => tx.execute(
+            "UPDATE deadlines SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+            params![id, ts],
+        )?,
+        _ => {
+            let node_kind = kind.node_kind().expect("node kind");
+            let is_live: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM curriculum_nodes WHERE id = ?1 AND kind = ?2 AND deleted_at IS NULL)",
+                params![id, node_kind],
+                |r| r.get(0),
+            )?;
+            if !is_live {
+                0
+            } else {
+                tx.execute(
+                    &format!("{SUBTREE} UPDATE curriculum_nodes SET deleted_at = ?2 WHERE id IN (SELECT id FROM sub) AND deleted_at IS NULL"),
+                    params![id, ts],
+                )?
+            }
+        }
+    };
+    if changed == 0 {
+        return Err(not_found(kind, id));
+    }
+    // Unsaved-change journal entries for what was just trashed are moot.
+    tx.execute("DELETE FROM drafts WHERE entity_id = ?1", [id])?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
+    let mut items = Vec::new();
+    // Courses
+    items.extend(
+        conn.prepare(
+            "SELECT 'course', id, trim(code || ' ' || name), NULL, color,
+                    (SELECT count(*) FROM curriculum_nodes WHERE course_id = c.id AND deleted_at IS NULL), deleted_at
+             FROM courses c WHERE deleted_at IS NOT NULL",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
+    // Nodes trashed on their own: the parent is live, or was trashed at another moment.
+    items.extend(
+        conn.prepare(
+            "SELECT n.kind, n.id, n.title, trim(c.code || ' ' || c.name), c.color, 0, n.deleted_at
+             FROM curriculum_nodes n
+             JOIN courses c ON c.id = n.course_id AND c.deleted_at IS NULL
+             LEFT JOIN curriculum_nodes p ON p.id = n.parent_id
+             WHERE n.deleted_at IS NOT NULL
+               AND (p.id IS NULL OR p.deleted_at IS NULL OR p.deleted_at <> n.deleted_at)",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
+    // What each trashed node took with it.
+    let mut count = conn.prepare(&format!(
+        "{SUBTREE} SELECT count(*) - 1 FROM curriculum_nodes WHERE id IN (SELECT id FROM sub) AND deleted_at = ?2"
+    ))?;
+    for item in items.iter_mut().filter(|i| i.kind != "course") {
+        item.contains = count.query_row(params![item.id, item.deleted_at], |r| r.get(0))?;
+    }
+    drop(count);
+    // Deadlines (of live courses, or not tied to a course)
+    items.extend(
+        conn.prepare(
+            "SELECT 'deadline', d.id, d.title, trim(c.code || ' ' || c.name), c.color, 0, d.deleted_at
+             FROM deadlines d LEFT JOIN courses c ON c.id = d.course_id
+             WHERE d.deleted_at IS NOT NULL AND (d.course_id IS NULL OR c.deleted_at IS NULL)",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
+    items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
+    Ok(items)
+}
+
+fn row_to_item(r: &rusqlite::Row) -> rusqlite::Result<TrashItem> {
+    Ok(TrashItem {
+        kind: r.get(0)?,
+        id: r.get(1)?,
+        title: r.get(2)?,
+        course: r.get(3)?,
+        color: r.get(4)?,
+        contains: r.get(5)?,
+        deleted_at: r.get(6)?,
+    })
+}
+
+/// Put an item back with everything that was trashed together with it. If it sits inside a
+/// unit or chapter that is itself in the Trash, those containers come back too (only them),
+/// so the item is never restored into something invisible.
+pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
+    let tx = tx(conn)?;
+    let changed = match kind {
+        Kind::Course => tx.execute(
+            "UPDATE courses SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Deadline => tx.execute(
+            "UPDATE deadlines SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        _ => {
+            let stamp: Option<Option<String>> = tx
+                .query_row(
+                    "SELECT deleted_at FROM curriculum_nodes WHERE id = ?1 AND kind = ?2",
+                    params![id, kind.node_kind()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match stamp {
+                Some(Some(stamp)) => {
+                    let n = tx.execute(
+                        &format!("{SUBTREE} UPDATE curriculum_nodes SET deleted_at = NULL WHERE id IN (SELECT id FROM sub) AND deleted_at = ?2"),
+                        params![id, stamp],
+                    )?;
+                    tx.execute(
+                        "WITH RECURSIVE up(id) AS (
+                           SELECT parent_id FROM curriculum_nodes WHERE id = ?1
+                           UNION ALL SELECT n.parent_id FROM curriculum_nodes n JOIN up ON n.id = up.id WHERE n.parent_id IS NOT NULL)
+                         UPDATE curriculum_nodes SET deleted_at = NULL WHERE id IN (SELECT id FROM up) AND deleted_at IS NOT NULL",
+                        [id],
+                    )?;
+                    n
+                }
+                _ => 0,
+            }
+        }
+    };
+    if changed == 0 {
+        return Err(not_found(kind, id));
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Permanently delete one trashed item (and what it contains). Only items in the Trash can be deleted.
+pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
+    let tx = tx(conn)?;
+    let n = match kind {
+        Kind::Course => tx.execute(
+            "DELETE FROM courses WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        Kind::Deadline => tx.execute(
+            "DELETE FROM deadlines WHERE id = ?1 AND deleted_at IS NOT NULL",
+            [id],
+        )?,
+        _ => tx.execute(
+            "DELETE FROM curriculum_nodes WHERE id = ?1 AND kind = ?2 AND deleted_at IS NOT NULL",
+            params![id, kind.node_kind()],
+        )?,
+    };
+    if n == 0 {
+        return Err(not_found(kind, id));
+    }
+    tidy_after_delete(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Delete everything in the Trash trashed before `cutoff` (ISO time); `None` = everything.
+pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
+    let tx = tx(conn)?;
+    let cutoff = cutoff.unwrap_or("9999");
+    let mut n = tx.execute("DELETE FROM courses WHERE deleted_at < ?1", [cutoff])?;
+    n += tx.execute(
+        "DELETE FROM curriculum_nodes WHERE deleted_at < ?1",
+        [cutoff],
+    )?;
+    n += tx.execute("DELETE FROM deadlines WHERE deleted_at < ?1", [cutoff])?;
+    if n > 0 {
+        tidy_after_delete(&tx)?;
+    }
+    tx.commit()?;
+    Ok(n)
+}
+
+/// How many top-level items `purge` would delete (to skip the safety backup when there are none).
+pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
+    Ok(conn.query_row(
+        "SELECT (SELECT count(*) FROM courses WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM curriculum_nodes WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM deadlines WHERE deleted_at < ?1)",
+        [cutoff],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn expiry_cutoff() -> String {
+    (chrono::Utc::now() - chrono::Duration::days(RETENTION_DAYS))
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string()
+}
+
+/// Remove search rows and navigation entries that point at deleted rows.
+fn tidy_after_delete(tx: &Transaction) -> AppResult<()> {
+    search::prune(tx)?;
+    for table in ["favorites", "recent_items"] {
+        tx.execute(
+            &format!(
+                "DELETE FROM {table} WHERE (entity_type = 'course' AND entity_id NOT IN (SELECT id FROM courses))
+                    OR (entity_type = 'lesson' AND entity_id NOT IN (SELECT id FROM lessons))"
+            ),
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::repo::{
+        self,
+        tests::{open_temp, sample},
+    };
+
+    fn live(conn: &Connection) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let d = repo::load_data(conn).unwrap();
+        (
+            d.courses.into_iter().map(|c| c.id).collect(),
+            d.lessons.into_iter().map(|l| l.id).collect(),
+            d.deadlines
+                .into_iter()
+                .map(|d| d.id)
+                .chain(d.schedule.into_iter().map(|e| e.id))
+                .collect(),
+        )
+    }
+    fn pause() {
+        std::thread::sleep(std::time::Duration::from_millis(5)); // distinct deleted_at stamps
+    }
+
+    #[test]
+    fn a_trashed_unit_hides_its_content_and_comes_back_whole() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Unit, "u1").unwrap();
+        let d = repo::load_data(&conn).unwrap();
+        assert!(d.units.is_empty() && d.chapters.is_empty() && d.lessons.is_empty());
+        let items = list(&conn).unwrap();
+        assert_eq!(items.len(), 1, "only the unit is listed, not its contents");
+        assert_eq!(
+            (
+                items[0].kind.as_str(),
+                items[0].contains,
+                items[0].course.as_deref()
+            ),
+            ("unit", 3, Some("BIO 1 Biology"))
+        );
+
+        restore(&mut conn, Kind::Unit, "u1").unwrap();
+        assert_eq!(live(&conn).1, vec!["l1", "l2"]);
+        assert!(list(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn things_trashed_separately_stay_in_the_trash() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Lesson, "l2").unwrap();
+        pause();
+        move_to_trash(&mut conn, Kind::Unit, "u1").unwrap();
+        assert_eq!(list(&conn).unwrap().len(), 2);
+        restore(&mut conn, Kind::Unit, "u1").unwrap();
+        assert_eq!(
+            live(&conn).1,
+            vec!["l1"],
+            "l2 was trashed on its own earlier"
+        );
+    }
+
+    #[test]
+    fn restoring_a_lesson_brings_back_only_its_containers() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Lesson, "l1").unwrap();
+        pause();
+        move_to_trash(&mut conn, Kind::Unit, "u1").unwrap();
+        restore(&mut conn, Kind::Lesson, "l1").unwrap();
+        let d = repo::load_data(&conn).unwrap();
+        assert_eq!(
+            d.lessons.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["l1"]
+        );
+        assert_eq!(
+            d.lessons[0].chapter_id.as_deref(),
+            Some("ch1"),
+            "back in its chapter, which is visible again"
+        );
+        assert_eq!((d.units.len(), d.chapters.len()), (1, 1));
+    }
+
+    #[test]
+    fn a_trashed_course_hides_its_deadlines_and_classes() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Course, "c1").unwrap();
+        let (courses, lessons, other) = live(&conn);
+        assert_eq!(courses, vec!["cm"]);
+        assert!(lessons.is_empty() && other.is_empty());
+        assert_eq!(repo::counts(&conn).unwrap(), (1, 0));
+        restore(&mut conn, Kind::Course, "c1").unwrap();
+        assert_eq!(live(&conn).2, vec!["d1", "e1"]);
+    }
+
+    #[test]
+    fn only_trashed_items_can_be_deleted_for_good() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        assert!(matches!(
+            delete_forever(&mut conn, Kind::Deadline, "d1"),
+            Err(AppError::NotFound(_))
+        ));
+        move_to_trash(&mut conn, Kind::Deadline, "d1").unwrap();
+        delete_forever(&mut conn, Kind::Deadline, "d1").unwrap();
+        let n: i64 = conn
+            .query_row("SELECT count(*) FROM deadlines", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
+        assert!(matches!(
+            move_to_trash(&mut conn, Kind::Lesson, "nope"),
+            Err(AppError::NotFound(_))
+        ));
+        assert!(Kind::parse("year").is_err());
+    }
+
+    #[test]
+    fn purge_respects_the_cutoff_and_cleans_up() {
+        let (_d, mut conn) = open_temp();
+        repo::import(&mut conn, &sample(), false).unwrap();
+        move_to_trash(&mut conn, Kind::Course, "c1").unwrap();
+        move_to_trash(&mut conn, Kind::Course, "cm").unwrap();
+        conn.execute(
+            "UPDATE courses SET deleted_at = '2020-01-01T00:00:00.000Z' WHERE id = 'cm'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(count_older_than(&conn, &expiry_cutoff()).unwrap(), 1);
+        assert_eq!(purge(&mut conn, Some(&expiry_cutoff())).unwrap(), 1);
+        let ids: Vec<String> = list(&conn).unwrap().into_iter().map(|i| i.id).collect();
+        assert_eq!(ids, vec!["c1"]);
+        purge(&mut conn, None).unwrap();
+        let (courses, nodes, index): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM courses), (SELECT count(*) FROM curriculum_nodes), (SELECT count(*) FROM search_index)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (courses, nodes, index),
+            (0, 0, 0),
+            "cascade and search rows removed"
+        );
+        let fk: i64 = conn
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(fk, 0);
+    }
+}

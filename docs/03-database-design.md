@@ -364,7 +364,7 @@ CREATE VIRTUAL TABLE search_index USING fts5(
 ```
 
 Notes:
-- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions.
+- Built-in lesson templates and default `module_state` rows are **seeded idempotently by Rust at startup** (`INSERT OR IGNORE`, fixed ULIDs for built-ins), not by migration. Template updates therefore ship with app versions. *(Milestone 1.5: built-ins are app constants for now; see `docs/adr/0001-trash-search-templates.md` §3.)*
 - **The backup catalog is deliberately not stored in the DB.** A restore replaces the DB, so the catalog lives in sidecar `.json` files next to each backup.
 - Hierarchy rules enforced in Rust: a child kind's rank must be lower than its parent's (unit > chapter > topic > lesson), and lessons are leaves. Moving a subtree to another course updates `course_id` recursively with a recursive CTE in one transaction.
 - **Copy from master**: a deep copy with new ULIDs that sets `origin_id` on nodes, lessons (via node), and outcomes. Options: include lesson content, include outcomes and links, keep a link to the master. **Duplicate course**: the same engine plus an optional date shift.

@@ -3,7 +3,8 @@ import clsx from "clsx";
 import {
   Archive, ArchiveRestore, BookCopy, BookMarked, ChevronDown, ChevronRight, ClipboardCheck, Copy, FilePlus2, FileText, Layers,
   LayoutList, ListTree, Plus, Star, Target, Library,
-} from "lucide-react";
+Trash2, } from "lucide-react";
+import { moveToTrash } from "@/core/data/trash";
 import { useEffect, useMemo, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Badge, Button, Card, EmptyState, IconButton, Progress, Tabs, inputClass } from "@/components/ui";
@@ -98,6 +99,7 @@ function CourseHeader({ course: c }: { course: Course }) {
             <Button size="sm" icon={c.archived ? ArchiveRestore : Archive} onClick={() => setArchived(c.id, !c.archived)}>{c.archived ? "Restore" : "Archive"}</Button>
           </>
         )}
+        <IconButton icon={Trash2} label="Move course to Trash" onClick={() => void moveToTrash("course", c.id)} />
         <Button size="sm" variant="primary" icon={FilePlus2} onClick={() => { const l = createLesson({ courseId: c.id, title: "Untitled lesson" }); navigate("lessons", { lessonId: l.id }); }}>
           New lesson
         </Button>
@@ -249,13 +251,17 @@ function CurriculumTab({ course: c }: { course: Course }) {
                 </div>
                 <IconButton icon={Plus} label="Add lesson to this unit" onClick={() => { const l = createLesson({ courseId: c.id, unitId: u.id, title: "Untitled lesson" }); navigate("lessons", { lessonId: l.id }); }} />
                 <Button size="sm" variant="ghost" icon={BookCopy} onClick={() => setCopyUnit(u)}>Copy to course</Button>
+                <IconButton icon={Trash2} label="Move unit to Trash" onClick={() => void moveToTrash("unit", u.id)} />
               </header>
               {isOpen && (
                 <div className="border-t border-line px-2 py-2">
                   {chs.map((ch) => (
                     <div key={ch.id} className="mb-1">
-                      <div className="flex items-center gap-2 py-1.5 pl-6 text-[13px] font-medium text-muted">
+                      <div className="group/ch flex items-center gap-2 py-0.5 pl-6 pr-1 text-[13px] font-medium text-muted">
                         <BookMarked size={14} className="text-subtle" /> {ch.title}
+                        <span className="ml-auto opacity-0 group-hover/ch:opacity-100 focus-within:opacity-100">
+                          <IconButton icon={Trash2} label="Move chapter to Trash" onClick={() => void moveToTrash("chapter", ch.id)} />
+                        </span>
                       </div>
                       {unitLessons.filter((l) => l.chapterId === ch.id).map((l) => <LessonRow key={l.id} l={l} indent={46} />)}
                     </div>

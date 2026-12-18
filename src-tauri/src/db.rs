@@ -14,6 +14,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0001_foundation.sql"),
     ),
     ("0002_drafts", include_str!("../migrations/0002_drafts.sql")),
+    (
+        "0003_trash_search",
+        include_str!("../migrations/0003_trash_search.sql"),
+    ),
 ];
 
 /// Schema version this build understands.
@@ -118,7 +122,7 @@ fn migrate(conn: &Connection, from: i64) -> AppResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -147,16 +151,22 @@ mod tests {
         assert_eq!(report.migrated_from, None);
     }
 
+    /// A database exactly as an older build (knowing only the first `n` migrations) left it.
+    pub(crate) fn database_at_version(path: &Path, n: usize) -> Connection {
+        let c = Connection::open(path).unwrap();
+        apply_pragmas(&c).unwrap();
+        for (_, sql) in &MIGRATIONS[..n] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", n as i64).unwrap();
+        c
+    }
+
     #[test]
     fn older_database_is_backed_up_then_upgraded() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.db");
-        {
-            let (c, _) = open(&path, |_, _| Ok(())).unwrap();
-            // Pretend this file was made by a build that only knew migration 1.
-            c.execute_batch("DROP TABLE drafts; PRAGMA user_version = 1;")
-                .unwrap();
-        }
+        drop(database_at_version(&path, 1));
         let mut seen = None;
         let (conn, report) = open(&path, |_, v| {
             seen = Some(v);
@@ -169,6 +179,22 @@ mod tests {
             .query_row("SELECT count(*) FROM drafts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(drafts, 0);
+    }
+
+    #[test]
+    fn every_older_version_upgrades_cleanly() {
+        for n in 1..MIGRATIONS.len() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("t.db");
+            drop(database_at_version(&path, n));
+            let (conn, report) = open(&path, |_, _| Ok(())).unwrap();
+            assert_eq!(report.migrated_from, Some(n as i64));
+            assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
+            let ok: String = conn
+                .query_row("PRAGMA quick_check", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(ok, "ok", "upgrade from v{n}");
+        }
     }
 
     #[test]

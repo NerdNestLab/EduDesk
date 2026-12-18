@@ -52,6 +52,29 @@ export type Op =
   | { op: "upsertLesson"; lesson: Lesson }
   | { op: "upsertDeadline"; deadline: Deadline };
 
+export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline";
+
+export interface TrashItem {
+  kind: TrashKind;
+  id: string;
+  title: string;
+  /** The course it belongs to (units, chapters, lessons, deadlines). */
+  course: string | null;
+  color: string | null;
+  /** Units, chapters and lessons trashed together with it. */
+  contains: number;
+  deletedAt: string;
+}
+
+export interface SearchHit {
+  kind: TrashKind;
+  id: string;
+  courseId: string | null;
+  title: string;
+  /** Matching text; matches are wrapped in \u0002 … \u0003. */
+  snippet: string;
+}
+
 export interface BackupInfo {
   file: string;
   kind: "auto" | "on_exit" | "manual" | "pre_migration" | "pre_restore" | "pre_delete";
@@ -75,6 +98,13 @@ export interface DataInfo {
   dbSizeBytes: number;
   courses: number;
   lessons: number;
+  logsDir: string;
+  os: string;
+  arch: string;
+  sqliteVersion: string;
+  createdWithVersion: string | null;
+  trashItems: number;
+  readOnlyReason: string | null;
 }
 
 /** Error shape returned by every command. */
@@ -92,6 +122,12 @@ export const api = {
     invoke<{ courses: number; lessons: number; skipped: number }>("workspace_import", { data, sample }),
   markInitialized: () => invoke<void>("workspace_mark_initialized"),
   removeSample: () => invoke<number>("sample_remove"),
+  trash: (kind: TrashKind, id: string) => invoke<void>("trash_move", { kind, id }),
+  trashList: () => invoke<TrashItem[]>("trash_list"),
+  trashRestore: (kind: TrashKind, id: string) => invoke<void>("trash_restore", { kind, id }),
+  trashDelete: (kind: TrashKind, id: string) => invoke<void>("trash_delete", { kind, id }),
+  trashEmpty: () => invoke<number>("trash_empty"),
+  search: (query: string, limit?: number) => invoke<SearchHit[]>("search_content", { query, limit: limit ?? null }),
   saveDrafts: (drafts: Draft[]) => invoke<void>("drafts_save", { drafts }),
   clearDrafts: () => invoke<number>("drafts_clear"),
   setSetting: (key: string, value: unknown) => invoke<void>("settings_set", { key, value }),

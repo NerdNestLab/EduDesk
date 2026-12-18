@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::db::now;
 use crate::error::{AppResult, invalid};
 use crate::models::*;
+use crate::search;
 
 // ───────────────────────────── reading ─────────────────────────────
 
@@ -158,8 +159,10 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
 
     let schedule = conn
         .prepare(
-            "SELECT id, course_id, title, kind, weekday, start_time, end_time, room, lesson_id
-             FROM schedule_slots ORDER BY weekday, start_time, id",
+            "SELECT s.id, s.course_id, s.title, s.kind, s.weekday, s.start_time, s.end_time, s.room, s.lesson_id
+             FROM schedule_slots s LEFT JOIN courses c ON c.id = s.course_id
+             WHERE s.course_id IS NULL OR c.deleted_at IS NULL
+             ORDER BY s.weekday, s.start_time, s.id",
         )?
         .query_map([], |r| {
             Ok(ScheduleEvent {
@@ -177,7 +180,12 @@ pub fn load_data(conn: &Connection) -> AppResult<WorkspaceData> {
         .collect::<Result<Vec<_>, _>>()?;
 
     let deadlines = conn
-        .prepare("SELECT id, course_id, title, kind, due_at, done_at IS NOT NULL FROM deadlines ORDER BY due_at, id")?
+        .prepare(
+            "SELECT d.id, d.course_id, d.title, d.kind, d.due_at, d.done_at IS NOT NULL
+             FROM deadlines d LEFT JOIN courses c ON c.id = d.course_id
+             WHERE d.deleted_at IS NULL AND (d.course_id IS NULL OR c.deleted_at IS NULL)
+             ORDER BY d.due_at, d.id",
+        )?
         .query_map([], |r| {
             Ok(Deadline {
                 id: r.get(0)?,
@@ -392,7 +400,9 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
 /// (courses, lessons) — used in backup sidecars and the restore preview.
 pub fn counts(conn: &Connection) -> AppResult<(i64, i64)> {
     Ok(conn.query_row(
-        "SELECT (SELECT count(*) FROM courses WHERE deleted_at IS NULL), (SELECT count(*) FROM lessons)",
+        "SELECT (SELECT count(*) FROM courses WHERE deleted_at IS NULL),
+                (SELECT count(*) FROM curriculum_nodes n JOIN courses c ON c.id = n.course_id
+                  WHERE n.kind = 'lesson' AND n.deleted_at IS NULL AND c.deleted_at IS NULL)",
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?)
@@ -423,6 +433,8 @@ pub fn apply_ops(conn: &mut Connection, ops: &[Op]) -> AppResult<()> {
                 Op::UpsertLesson { lesson } => upsert_lesson(tx, lesson)?,
                 Op::UpsertDeadline { deadline } => upsert_deadline(tx, deadline)?,
             }
+            let (kind, id) = op.search_target();
+            search::reindex(tx, kind, id)?;
             // Saved: its crash-recovery draft is no longer needed (same transaction).
             tx.execute("DELETE FROM drafts WHERE key = ?1", [op.key()])?;
         }
@@ -791,6 +803,7 @@ pub fn import(
             upsert_deadline(tx, d)?;
             flag("deadlines", &d.id)?;
         }
+        search::rebuild(tx)?;
         Ok(rep)
     })
 }
@@ -819,6 +832,7 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
                 [],
             )?;
         }
+        search::prune(tx)?;
         Ok(n)
     })
 }

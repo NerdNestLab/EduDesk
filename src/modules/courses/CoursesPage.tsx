@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
-import { Archive, ArchiveRestore, BookCopy, Copy, FolderPlus, GraduationCap, Library, Star, Users, Clock } from "lucide-react";
+import { Archive, ArchiveRestore, BookCopy, Copy, FolderPlus, GraduationCap, Library, Star, Trash2, Users, Clock } from "lucide-react";
+import { moveToTrash } from "@/core/data/trash";
 import { useState } from "react";
 import { Badge, Button, EmptyState, IconButton, PageHeader, Progress, Tabs } from "@/components/ui";
 import { useWorkspace } from "@/core/data/store";
@@ -121,6 +122,7 @@ function CourseCard({ course: c }: { course: Course }) {
               onClick={() => toggleFavorite({ kind: "course", id: c.id, title: `${c.code} · ${c.name}`, color: c.color })} />
             <IconButton icon={Copy} label="Duplicate course structure" onClick={() => { const d = duplicate(c.id); if (d) navigate("courses", { courseId: d.id }); }} />
             <IconButton icon={c.archived ? ArchiveRestore : Archive} label={c.archived ? "Restore course" : "Archive course"} onClick={() => setArchived(c.id, !c.archived)} />
+            <IconButton icon={Trash2} label="Move course to Trash" onClick={() => void moveToTrash("course", c.id)} />
           </div>
         </div>
         <p className="mt-1 line-clamp-2 min-h-9 text-[13px] text-muted">{c.description || "No description yet."}</p>
