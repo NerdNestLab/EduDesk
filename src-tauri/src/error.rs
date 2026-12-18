@@ -25,6 +25,9 @@ pub enum AppError {
     /// A network lookup could not reach the server (no connection, time-out).
     #[error("{0}")]
     Offline(String),
+    /// The AI gateway refused or failed a request; the code says why (see `ai::AiError`).
+    #[error("{1}")]
+    Ai(&'static str, String),
 }
 
 impl AppError {
@@ -39,6 +42,7 @@ impl AppError {
             AppError::Unavailable(_) => "unavailable",
             AppError::ReadOnly(_) => "read_only",
             AppError::Offline(_) => "offline",
+            AppError::Ai(code, _) => code,
         }
     }
 }

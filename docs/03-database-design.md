@@ -409,6 +409,20 @@ Built-in lesson templates stay app constants (no `is_builtin` column); see `docs
 
 Search indexes a note's title (or the start of its text) and body.
 
+## 3.3d AI gateway schema: `migrations/0007_ai.sql` (Milestone 5)
+
+API keys are not in the database (OS keychain, see `docs/adr/0005-ai-gateway.md`); settings (default profile, price table, budget, preview choices) are the `ai.settings` row of `settings`.
+
+| Table | Key columns |
+|---|---|
+| `ai_profiles` | `name`, `kind` (anthropic / openai / gemini / ollama / openai_compatible / mock), `base_url`, `default_model`, `enabled`, `allowed_classes` (JSON list of data classes), `key_hint` (last four characters), `position` |
+| `ai_routes` | `task` PK, `profile_id`, `fallback_profile_id`, `model`, `local_only` |
+| `ai_usage` | `task`, `profile_id`, `provider`, `model`, `input_tokens`, `output_tokens`, `est_cost`, `latency_ms`, `status` (ok / error / cancelled / refused), `error_code`, `payload_hash` (SHA-256), `redactions`, `created_at`; no prompt or reply text |
+| `ai_proposals` | `run_id`, `task`, `target_type` (lesson_section / lesson_objectives), `target_id` (lesson), `target_part` (section), `content`, `status` (pending / accepted / rejected), `decided_as` (insert / replace) |
+| `ai_private_terms` | `term` (unique, case-insensitive) |
+
+`lesson_sections.origin` and `lesson_objectives.origin` (`human` / `ai` / `ai_edited`, since v1) are now written from the lesson editor.
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

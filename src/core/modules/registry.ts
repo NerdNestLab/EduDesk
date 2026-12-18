@@ -105,9 +105,9 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "ai-assistant", name: "AI Teaching Assistant", shortName: "AI Assistant", icon: "Sparkles", version: "0.1.0",
     description: "Optional, provider-independent assistant: Claude, OpenAI, Gemini, local models or custom.",
-    category: "optional", group: "ai", phase: 3, status: "planned", dependencies: [],
-    permissions: ["ai", "network"], dataOwned: ["ai_providers", "ai_task_routes", "ai_usage"], enabledByDefault: true,
-    capabilities: ["Context-aware: knows the course, lesson and level", "Per-task provider and model routing", "AI content always labelled and editable", "Student data never sent automatically"],
+    category: "optional", group: "ai", phase: 3, status: "preview", dependencies: [],
+    permissions: ["ai", "network"], dataOwned: ["ai_profiles", "ai_routes", "ai_usage", "ai_proposals", "ai_private_terms"], enabledByDefault: true,
+    capabilities: ["Context-aware: knows the course and lesson", "Per-task provider and model routing with fallback", "Shows what will be sent; private names replaced", "Suggestions labelled and inserted only when you accept them", "Student records never sent to internet providers"],
     navHidden: true,
   },
   {

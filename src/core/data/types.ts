@@ -45,7 +45,10 @@ export interface LessonComponent { id: ID; kind: ComponentKind; title: string; m
 
 export type BloomLevel = "remember" | "understand" | "apply" | "analyze" | "evaluate" | "create";
 
-export interface Objective { id: ID; text: string; bloom: BloomLevel; outcomeId?: ID }
+/** Where text came from: an accepted AI suggestion, then edited by the teacher. Absent means the teacher's own. */
+export type TextOrigin = "ai" | "ai_edited";
+
+export interface Objective { id: ID; text: string; bloom: BloomLevel; outcomeId?: ID; origin?: TextOrigin }
 
 export interface LessonSections {
   preparation: string;
@@ -69,6 +72,8 @@ export interface Lesson {
   objectives: Objective[];
   components: LessonComponent[];
   sections: LessonSections;
+  /** Sections whose text came from an accepted AI suggestion. */
+  sectionOrigins?: Partial<Record<keyof LessonSections, TextOrigin>>;
   /** Library resources the lesson uses or cites, in order. */
   resources: LessonResource[];
   updatedAt: string;

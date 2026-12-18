@@ -1,13 +1,14 @@
 import clsx from "clsx";
 import {
-  ArrowLeftRight, Bot, Check, ClipboardCopy, Cpu, Database, Info, Keyboard, KeyRound, Monitor, Moon, Palette, ScrollText, Shield, Sun, Trash2, UserRound, Workflow,
+  ArrowLeftRight, Bot, Check, ClipboardCopy, Cpu, Database, Info, Keyboard, Monitor, Moon, Palette, ScrollText, Shield, Sun, Trash2, UserRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { LogoMark, Wordmark } from "@/components/Logo";
-import { Badge, Button, Card, inputCls, Kbd, Toggle } from "@/components/ui";
+import { Button, Card, inputCls, Kbd, Toggle } from "@/components/ui";
 import { api, isDesktop, type DataInfo } from "@/core/data/backend";
 import { useUI, type TeachingLevel, type ThemePref } from "@/core/state/ui";
+import { AiSection } from "./AiSection";
 import { DataSection } from "./DataSection";
 import { TrashSection } from "./TrashSection";
 import { TransferSection } from "./TransferSection";
@@ -52,7 +53,7 @@ export function SettingsPage() {
       </nav>
       <div className="min-w-0 flex-1 space-y-4 pt-12">
         {section === "appearance" && <Appearance />}
-        {section === "ai" && <AIProviders />}
+        {section === "ai" && <AiSection />}
         {section === "data" && <DataSection />}
         {section === "transfer" && <TransferSection />}
         {section === "trash" && <TrashSection />}
@@ -168,65 +169,14 @@ function Appearance() {
   );
 }
 
-function AIProviders() {
-  const providers = [
-    { name: "Anthropic Claude", desc: "Lesson generation, analysis and writing", kind: "Cloud API" },
-    { name: "OpenAI", desc: "GPT models via API key", kind: "Cloud API" },
-    { name: "Google Gemini", desc: "Gemini models via API key", kind: "Cloud API" },
-    { name: "Ollama (local)", desc: "Run open models on this computer — works offline", kind: "Local" },
-    { name: "Custom endpoint", desc: "Any OpenAI-compatible API", kind: "Custom" },
-  ];
-  const routes = [
-    ["Lesson generation", "Default provider"],
-    ["Document analysis", "Default provider"],
-    ["Question generation", "Default provider"],
-    ["Offline assistance", "Local model"],
-  ];
-  return (
-    <>
-      <div className="flex items-start gap-2 rounded-lg border border-info/25 bg-info/8 px-3 py-2.5 text-xs text-info">
-        <Info size={14} className="mt-0.5 shrink-0" />
-        Provider connections arrive in Milestone 3. Keys will be stored in your operating system's keychain, never in plain files. AI is optional: every feature of EduDesk works without it.
-      </div>
-      <Card title="Providers" icon={Bot}>
-        <ul className="divide-y divide-line">
-          {providers.map((p) => (
-            <li key={p.name} className="flex items-center gap-3 py-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-2 text-muted">
-                {p.kind === "Local" ? <Cpu size={17} /> : <KeyRound size={17} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[13px] font-medium">{p.name} <Badge>{p.kind}</Badge></div>
-                <div className="text-xs text-muted">{p.desc}</div>
-              </div>
-              <Badge tone="neutral">Not connected</Badge>
-              <Button size="sm" disabled title="Available in Milestone 3">Connect</Button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <Card title="Task routing" icon={Workflow} actions={<span className="text-[11px] text-subtle">Choose a provider per task</span>}>
-        <table className="w-full text-[13px]">
-          <tbody>
-            {routes.map(([task, p]) => (
-              <tr key={task} className="border-b border-line last:border-0">
-                <td className="py-2.5 text-fg">{task}</td>
-                <td className="py-2.5 text-right text-muted">{p}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-    </>
-  );
-}
-
 function Privacy() {
   const items = [
     ["Everything stays local", "Courses, lessons, files, students and grades are stored only on this computer."],
     ["No account required", "EduDesk never needs sign-in for its core features."],
-    ["Student data is never sent to AI automatically", "Names and identifiers are excluded from AI requests unless you explicitly include them."],
-    ["You approve AI changes", "AI drafts are labelled and never overwrite your work without confirmation."],
+    ["Student data is never sent to AI automatically", "Student names and records never go to AI providers on the internet. Names on your private list, e-mail addresses, phone numbers and ID numbers are replaced with placeholders before any request leaves this computer."],
+    ["You see what is sent", "Before the first request of each kind (or every request, if you prefer), EduDesk shows exactly what will be sent and what was left out."],
+    ["You approve AI changes", "AI suggestions are labelled and only enter a lesson when you insert them; replacing your text asks first. Keys stay in your operating system's keychain."],
+    ["No AI log of your words", "The usage log keeps counts, costs and timings, never your prompts or the replies."],
   ];
   return (
     <Card title="Privacy principles" icon={Shield}>

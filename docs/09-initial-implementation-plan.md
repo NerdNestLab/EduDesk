@@ -153,6 +153,18 @@ Exit criteria (docs/08): exports open in Word ✔ (LibreOffice is not installed 
 
 Not in this milestone: XLSX import; Zotero / BibTeX / RIS; checklists and reminders in the workspace; scheduled archives or a second backup location; progress display for very large archives; deleting academic years and terms.
 
+### 9.3.6 Milestone 5 AI Gateway status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0005-ai-gateway.md`):
+- **Migration 0007** (`0007_ai.sql`): `ai_profiles`, `ai_routes`, `ai_usage`, `ai_proposals`, `ai_private_terms`. Tested on a copy of the real workspace (v6 → v7, `pre_migration` backup taken).
+- **Rust** `src-tauri/src/ai/`: `context.rs` (lesson and course context from the database, reflection excluded), `policy.rs` (data classes; student records never remote), `redact.rs` (private names, e-mails, phones, IDs → placeholders, rehydration), `keys.rs` (OS keychain, write-only, session fallback), `providers/` (Claude via the official `anthropic` SDK with server-side refusal fallback; OpenAI/compatible, Gemini, Ollama over reqwest; test provider in dev builds), `router.rs` (task routes, default, fallback, local only), `run.rs` (payload, preview, streaming execution, fallback before first token, usage log, proposals, budget warning), `store.rs`, `commands.rs` (16 commands, Stop via `ai_cancel`). Lesson section and objective `origin` persisted.
+- **Frontend**: `src/core/ai/` (typed commands with a `Channel` for streaming, shared store), Settings → AI providers (providers with Save and test, write-only key entry, allowed data, task routing, private names, preview setting, usage chart, budget, price table), assistant panel with streaming, Stop, errors with actions and the *What will be sent* dialog, suggestion cards on lessons (Insert / Replace with confirmation / Discard, undoable, AI labels). Dialogs render on `<body>`.
+- Tests: 80 Rust (plus 2 ignored), including the PII leak test with student fixtures, 3,000 generated redaction cases, the full pipeline through the test provider, fallback, AI-off, and each adapter against a mock server (Claude through the SDK, OpenAI-compatible, Gemini, Ollama); 75 vitest. Clippy (also with `--features live-ai`) and `tsc` clean. Checked in the desktop app on a copy of the real workspace with the test provider: provider added and tested; private names saved; a chat with a name, an e-mail and an ID showed 4 replacements in the preview and real names in the reply; objectives suggested, added, undone and redone; a section replaced after confirmation and labelled, then *AI-assisted* after an edit; Stop; a rejected key with *Open AI settings*; usage chart and log; the database held origins, decisions and usage rows without text.
+
+Exit criteria (docs/08): mock smoke ✔; live smoke: written (`cargo test --features live-ai -- live`) but not run, because it needs the teacher's own key or a running Ollama, neither of which is on the test machine; PII leak test with student fixtures ✔; runs fully with AI off ✔ (no provider → clear message, every module unaffected).
+
+Not in this milestone: the Students module (so no class lists feed the private names yet, and no student data is ever offered as context); library file text as context; assessments and rubric generation screens (tasks are routed already); Bedrock/Vertex/Azure; prompt caching; attaching files to requests.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

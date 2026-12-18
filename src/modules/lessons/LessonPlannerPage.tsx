@@ -2,7 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import {
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
-  Redo2, Search, Star, Target, Trash2, Undo2, Users, Presentation, House,
+  Redo2, Search, Sparkles, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
 import { moveToTrash } from "@/core/data/trash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import { LessonReferences } from "./LessonReferences";
 import { LessonTimeline } from "./LessonTimeline";
 import { LinkedWorkspaceCard } from "@/modules/workspace/LinkedWorkspaceCard";
 import { applyTemplate } from "@/core/data/lessonTemplates";
+import { OriginBadge, ProposalCard, useAiAvailable, useDraftWithAi, useLessonProposals } from "./AiProposals";
 
 export function LessonPlannerPage() {
   const lessonId = useUI((s) => s.route.params?.lessonId);
@@ -205,6 +206,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
     history.record(key);
     updateLesson(lessonId, patch);
   };
+  const aiOn = useAiAvailable();
+  const { proposals, refresh: refreshProposals } = useLessonProposals(lessonId);
+  const draft = useDraftWithAi();
 
   useEffect(() => {
     if (lesson) pushRecent({ kind: "lesson", id: lesson.id, title: lesson.title, color: course?.color });
@@ -320,7 +324,17 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           onApplyTemplate={(t) => edit("template", applyTemplate(lesson, t))}
         />
 
-        <Card title="Learning objectives" icon={Target} actions={<span className="text-[11px] text-subtle">Bloom's taxonomy</span>}>
+        <Card title="Learning objectives" icon={Target} actions={
+          <span className="flex items-center gap-2">
+            <span className="text-[11px] text-subtle">Bloom's taxonomy</span>
+            {aiOn && (
+              <Button size="sm" variant="ghost" icon={Sparkles}
+                onClick={() => draft(lesson, { type: "lesson_objectives", lessonId: lesson.id }, `Suggest 3 to 5 measurable learning objectives for "${lesson.title}".`)}>
+                Suggest
+              </Button>
+            )}
+          </span>
+        }>
           {lesson.objectives.length === 0 && <p className="mb-2 text-[13px] text-muted">Add measurable objectives: what should students be able to do by the end of the class?</p>}
           <ul className="space-y-1.5">
             {lesson.objectives.map((o, i) => {
@@ -340,10 +354,11 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
                   <input
                     aria-label="Objective"
                     value={o.text}
-                    onChange={(e) => edit(`obj-t-${o.id}`, { objectives: lesson.objectives.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
+                    onChange={(e) => edit(`obj-t-${o.id}`, { objectives: lesson.objectives.map((x) => (x.id === o.id ? { ...x, text: e.target.value, origin: x.origin ? "ai_edited" : undefined } : x)) })}
                     placeholder="Students will be able to…"
                     className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-[13px] text-fg outline-none hover:border-line focus:border-accent"
                   />
+                  {o.origin && <Sparkles size={12} className="shrink-0 text-spark" aria-label={o.origin === "ai" ? "AI draft" : "AI-assisted"} />}
                   <IconButton icon={Trash2} label="Remove objective" className="h-7 w-7 opacity-0 group-hover:opacity-100 hover:text-danger"
                     onClick={() => edit("objectives", { objectives: lesson.objectives.filter((x) => x.id !== o.id) })} />
                 </li>
@@ -354,6 +369,9 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
             onClick={() => edit("objectives", { objectives: [...lesson.objectives, { id: newId("ob"), text: "", bloom: "understand" }] })}>
             Add objective
           </Button>
+          {proposals.filter((p) => p.target.type === "lesson_objectives").map((p) => (
+            <ProposalCard key={p.id} proposal={p} lesson={lesson} label="Learning objectives" edit={edit} onDecided={refreshProposals} />
+          ))}
         </Card>
 
         {libraryOn && (
@@ -370,17 +388,35 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {SECTIONS.map((s) => (
-            <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined}>
+            <Card key={s.key} title={s.label} icon={s.icon} className={s.key === "content" ? "lg:col-span-2" : undefined} actions={
+              <span className="flex items-center gap-1.5">
+                <OriginBadge origin={lesson.sectionOrigins?.[s.key]} />
+                {aiOn && s.key !== "reflection" && (
+                  <IconButton icon={Sparkles} label={`Draft ${s.label.toLowerCase()} with AI`} className="h-7 w-7"
+                    onClick={() => draft(lesson, { type: "lesson_section", lessonId: lesson.id, part: s.key }, `Draft the "${s.label}" section for this lesson.`)} />
+                )}
+              </span>
+            }>
               <textarea
                 aria-label={s.label}
                 className={textareaClass}
                 rows={s.key === "content" ? 6 : 4}
                 value={lesson.sections[s.key]}
                 placeholder={s.placeholder}
-                onChange={(e) => { edit(`sec-${s.key}`, { sections: { ...lesson.sections, [s.key]: e.target.value } }); remember(s.key, e.target); }}
+                onChange={(e) => {
+                  const origin = lesson.sectionOrigins?.[s.key];
+                  edit(`sec-${s.key}`, {
+                    sections: { ...lesson.sections, [s.key]: e.target.value },
+                    ...(origin === "ai" ? { sectionOrigins: { ...lesson.sectionOrigins, [s.key]: "ai_edited" as const } } : {}),
+                  });
+                  remember(s.key, e.target);
+                }}
                 onSelect={(e) => remember(s.key, e.currentTarget)}
                 onFocus={(e) => remember(s.key, e.currentTarget)}
               />
+              {proposals.filter((p) => p.target.type === "lesson_section" && p.target.part === s.key).map((p) => (
+                <ProposalCard key={p.id} proposal={p} lesson={lesson} label={s.label} edit={edit} onDecided={refreshProposals} />
+              ))}
             </Card>
           ))}
         </div>

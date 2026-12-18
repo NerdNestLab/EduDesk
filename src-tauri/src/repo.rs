@@ -349,11 +349,17 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
     }
     let mut objectives: HashMap<String, Vec<Objective>> = HashMap::new();
     for row in conn
-        .prepare("SELECT lesson_id, id, text, bloom_level, outcome_id FROM lesson_objectives ORDER BY lesson_id, position, id")?
+        .prepare("SELECT lesson_id, id, text, bloom_level, outcome_id, origin FROM lesson_objectives ORDER BY lesson_id, position, id")?
         .query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
-                Objective { id: r.get(1)?, text: r.get(2)?, bloom: r.get(3)?, outcome_id: r.get(4)? },
+                Objective {
+                    id: r.get(1)?,
+                    text: r.get(2)?,
+                    bloom: r.get(3)?,
+                    outcome_id: r.get(4)?,
+                    origin: r.get::<_, String>(5).map(|o| (o != "human").then_some(o))?,
+                },
             ))
         })?
     {
@@ -376,19 +382,25 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
     }
 
     let mut sections: HashMap<String, LessonSections> = HashMap::new();
+    let mut section_origins: HashMap<String, std::collections::BTreeMap<String, String>> =
+        HashMap::new();
     for row in conn
         .prepare(
-            "SELECT lesson_id, kind, content_text FROM lesson_sections WHERE kind <> 'custom'",
+            "SELECT lesson_id, kind, content_text, origin FROM lesson_sections WHERE kind <> 'custom'",
         )?
         .query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
             ))
         })?
     {
-        let (lesson_id, kind, text) = row?;
+        let (lesson_id, kind, text, origin) = row?;
+        if origin != "human" {
+            section_origins.entry(lesson_id.clone()).or_default().insert(kind.clone(), origin);
+        }
         sections.entry(lesson_id).or_default().set(&kind, text);
     }
 
@@ -424,6 +436,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
                 objectives: Vec::new(),
                 components: Vec::new(),
                 sections: LessonSections::default(),
+                section_origins: Default::default(),
                 resources: Vec::new(),
                 updated_at: r.get(9)?,
             })
@@ -434,6 +447,7 @@ fn load_lessons(conn: &Connection) -> AppResult<Vec<Lesson>> {
             l.objectives = objectives.remove(&l.id).unwrap_or_default();
             l.components = components.remove(&l.id).unwrap_or_default();
             l.sections = sections.remove(&l.id).unwrap_or_default();
+            l.section_origins = section_origins.remove(&l.id).unwrap_or_default();
             l.resources = refs.remove(&l.id).unwrap_or_default();
             l
         })
@@ -842,11 +856,12 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
     for (i, o) in l.objectives.iter().enumerate() {
         ensure_owner(tx, "lesson_objectives", "lesson_id", &o.id, &l.id)?;
         tx.execute(
-            "INSERT INTO lesson_objectives (id, lesson_id, text, bloom_level, outcome_id, position, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO lesson_objectives (id, lesson_id, text, bloom_level, outcome_id, position, origin, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET text = excluded.text, bloom_level = excluded.bloom_level,
-               outcome_id = excluded.outcome_id, position = excluded.position, updated_at = excluded.updated_at",
-            params![o.id, l.id, o.text, o.bloom, o.outcome_id, i as i64, ts],
+               outcome_id = excluded.outcome_id, position = excluded.position, origin = excluded.origin,
+               updated_at = excluded.updated_at",
+            params![o.id, l.id, o.text, o.bloom, o.outcome_id, i as i64, origin(o.origin.as_deref()), ts],
         )?;
     }
 
@@ -870,11 +885,20 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
     // Sections (one row per kind; only rewritten when the text changed)
     for (i, (kind, title)) in SECTION_KINDS.iter().enumerate() {
         tx.execute(
-            "INSERT INTO lesson_sections (id, lesson_id, kind, title, content_text, position, updated_at)
-             VALUES (?1 || ':' || ?2, ?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT(id) DO UPDATE SET content_text = excluded.content_text, updated_at = excluded.updated_at
-             WHERE lesson_sections.content_text IS NOT excluded.content_text",
-            params![l.id, kind, title, l.sections.get(kind), i as i64, ts],
+            "INSERT INTO lesson_sections (id, lesson_id, kind, title, content_text, position, origin, updated_at)
+             VALUES (?1 || ':' || ?2, ?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET content_text = excluded.content_text, origin = excluded.origin,
+               updated_at = excluded.updated_at
+             WHERE lesson_sections.content_text IS NOT excluded.content_text OR lesson_sections.origin IS NOT excluded.origin",
+            params![
+                l.id,
+                kind,
+                title,
+                l.sections.get(kind),
+                i as i64,
+                origin(l.section_origins.get(*kind).map(String::as_str)),
+                ts
+            ],
         )?;
     }
 
@@ -890,6 +914,15 @@ pub fn upsert_lesson(tx: &Transaction, l: &Lesson) -> AppResult<()> {
         )?;
     }
     Ok(())
+}
+
+/// Where text came from: `ai` / `ai_edited` as given, anything else is the teacher's own.
+fn origin(o: Option<&str>) -> &'static str {
+    match o {
+        Some("ai") => "ai",
+        Some("ai_edited") => "ai_edited",
+        _ => "human",
+    }
 }
 
 pub const RESOURCE_KINDS: &[&str] = &[
@@ -1557,6 +1590,7 @@ pub(crate) mod tests {
                 text: "Describe".into(),
                 bloom: "understand".into(),
                 outcome_id: Some("c1-o1".into()),
+                origin: None,
             }],
             components: vec![
                 LessonComponent {
@@ -1576,6 +1610,7 @@ pub(crate) mod tests {
                 introduction: "Hook".into(),
                 ..Default::default()
             },
+            section_origins: Default::default(),
             resources: if id == "l1" {
                 vec![LessonResource {
                     resource_id: "r1".into(),

@@ -93,6 +93,9 @@ pub struct Objective {
     pub bloom: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome_id: Option<String>,
+    /// `ai` or `ai_edited` for text that came from an accepted AI suggestion; none is the teacher's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -163,6 +166,9 @@ pub struct Lesson {
     pub components: Vec<LessonComponent>,
     #[serde(default)]
     pub sections: LessonSections,
+    /// Sections whose text came from an accepted AI suggestion: kind → `ai` / `ai_edited`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub section_origins: std::collections::BTreeMap<String, String>,
     /// Resources the lesson uses or cites, in order.
     #[serde(default)]
     pub resources: Vec<LessonResource>,

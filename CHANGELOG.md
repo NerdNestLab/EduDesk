@@ -2,7 +2,22 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
-## Unreleased: Milestone 4, Templates, Import/Export & Workspace (2026-12-18)
+## Unreleased: Milestone 5, AI Gateway (2026-12-18)
+
+### Added
+- **Connect an AI provider** (Settings → AI providers): Anthropic Claude, OpenAI, Google Gemini, Ollama (models on your own computer, offline) or any OpenAI-compatible endpoint (LM Studio, a school gateway…). *Save and test* checks the connection and fills in the model list. Keys go into your operating system's keychain and are never shown again; EduDesk only shows their last four characters. AI stays optional: with no provider, every part of EduDesk works as before.
+- **AI assistant panel** (Ctrl J): ask about the open lesson or course, with replies appearing as they are written and a Stop button. Suggested starters on a lesson: measurable objectives, an exit ticket, a group activity, a review of the plan. Errors say what to do next (open AI settings, try again).
+- **See what will be sent.** Before the first request of each kind (or every request, if you choose), a dialog shows the provider and model, whether the text leaves your computer, exactly what is included and what was left out and why, and the full text.
+- **Private names.** Names on your private list (students, parents, colleagues) are replaced with placeholders such as [NAME_1] before any request leaves your computer, in any capitalisation or accents and also by first or last name alone; e-mail addresses, phone numbers and ID numbers are replaced too. Replies show the real names again. Student records are never sent to providers on the internet.
+- **AI suggestions on lessons.** *Suggest* on learning objectives and the sparkle button on each lesson section ask the assistant for a draft. It arrives as a suggestion card on the lesson: *Insert*, *Replace* (asks first) or *Discard*. Nothing is written into your lesson until you accept it, and Ctrl+Z undoes it. Text from AI is labelled *AI draft*, then *AI-assisted* once you edit it.
+- **Task routing**: choose a provider and model per task, a fallback when it fails, and "local only" for tasks that must never go over the internet.
+- **Usage and cost**: tokens per day for the last 30 days, recent requests, this month's estimated cost against an optional monthly budget, and an editable price table. The log keeps counts and timings only, never what you asked or what came back.
+
+### Changed
+- Database schema v7 (`0007_ai.sql`): `ai_profiles`, `ai_routes`, `ai_usage`, `ai_proposals`, `ai_private_terms`. Lesson sections and objectives now save where their text came from (the `origin` column from v1). Upgrading takes a `pre_migration` backup first (tested on a copy of a v6 workspace).
+- Dialogs now open over the whole window even from the side panel, and their close button sits at the right.
+
+## Milestone 4, Templates, Import/Export & Workspace (2026-12-18)
 
 ### Added
 - **Export lessons to PDF and Word.** The lesson toolbar's *Export* opens a dialog: PDF or Word, A4 or US Letter (preset from your region), and what to include (objectives, timeline, each lesson section, references in APA or MLA). The after-class reflection is left out unless you tick it. Choices are remembered. After saving, *Open* shows the file. PDFs are laid out on your computer (no internet needed) with a clean title block, timeline table and page numbers; Word files open for editing in Word and LibreOffice.

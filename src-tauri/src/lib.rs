@@ -1,3 +1,4 @@
+mod ai;
 mod archive;
 mod backup;
 mod citation;
@@ -214,6 +215,7 @@ pub fn run() {
             commands::start_text_indexer(app.handle().clone(), st.clone());
             export::warm_up();
             app.manage(st);
+            app.manage(ai::commands::Runs::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -242,6 +244,22 @@ pub fn run() {
             commands::archive_create,
             commands::archive_inspect,
             commands::archive_restore,
+            ai::commands::ai_state,
+            ai::commands::ai_profile_save,
+            ai::commands::ai_profile_delete,
+            ai::commands::ai_key_set,
+            ai::commands::ai_key_clear,
+            ai::commands::ai_test,
+            ai::commands::ai_routes_save,
+            ai::commands::ai_settings_save,
+            ai::commands::ai_private_terms_save,
+            ai::commands::ai_preview,
+            ai::commands::ai_run,
+            ai::commands::ai_cancel,
+            ai::commands::ai_usage,
+            ai::commands::ai_usage_clear,
+            ai::commands::ai_proposals,
+            ai::commands::ai_proposal_decide,
             commands::open_folder,
             commands::file_open_text,
             commands::file_save_text,
