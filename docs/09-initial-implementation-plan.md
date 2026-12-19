@@ -307,6 +307,19 @@ Acceptance checklist: ADR 0015, end. Residual risks (security review §4): under
 
 Not in this milestone (ADR 0015): plugins that add commands, menus or panels elsewhere; background plugins; WebAssembly backends; any network access; students, grades, attendance, the calendar, files or AI for plugins; a plugin catalogue and verified publishers (M16); automatic updates (M17).
 
+### 9.3.17 Milestone 16 Community Library status (2026-12-19)
+
+The user chose, before work started: libraries are added by address and EduDesk ships with none; M16 only downloads (no publishing). Done (details in `CHANGELOG.md`, decisions in `docs/adr/0016-community-library.md`, host guide `docs/community-library.md`):
+- **Migration 0018** (`0018_community.sql`): added libraries with their pinned key and last checked index, and what was downloaded from them.
+- **Rust** `src-tauri/src/community/` (6 commands): the `edlibrary` index format and its checks; ed25519 signatures over the exact index bytes; trust on first use with the key pinned and older indexes refused; `https://` only (plain `http://` on this computer), redirects only to `https://`; downloads kept only when their size and SHA-256 match the signed index, then handed to the package and plugin checks (the window never passes a path). `cargo run --example edlibrary -- keygen | build` signs a library folder.
+- **Frontend**: `src/core/community/` (types, filters, typed commands with a preview that says libraries need the desktop app) and `src/modules/community/` (add a library with its fingerprint, browse and filter, get with progress, then the Course Packages import preview or the Plugins install dialog, reused unchanged; refresh and remove).
+- Tests: 244 Rust (plus 3 ignored), 9 new (signatures, index checks, addresses, adding and pinning, refresh refusing another key or an older index, redirects, requests carrying nothing about the teacher, downloads checked and cleaned up, a plugin from a library checked like any plugin, safe file names, the build tool); 194 vitest, 6 new (filters, facets, download state, progress, addresses, the module entry). Clippy, `tsc` and the build clean (the existing large-chunk notice aside).
+- Checked in the desktop app on a copy of a workspace, against a library signed with `edlibrary` and served on 127.0.0.1: the empty page says no library comes with EduDesk; a plain `http://` outside address refused before any request; the library previewed with the same key fingerprint the tool printed, then added; search and filters; a file changed after signing refused with nothing left in `downloads/`; a course package downloaded (with progress), shown in the Course Packages import preview and imported as a new course; a signed plugin shown in the Plugins install dialog with its own publisher key and installed; "Downloaded" shown on both; a refresh signed by another key refused with both fingerprints, a newer index accepted, an older one refused, the stored index kept each time; removing the library left the course and the plugin in place (checked in the database).
+
+Acceptance checklist: ADR 0016, end.
+
+Not in this milestone (ADR 0016): publishing to a library from EduDesk; a default or EduDesk-run library; publisher keys EduDesk vouches for (`TRUSTED_KEYS` stays empty); background refresh or update alerts; ratings or comments.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

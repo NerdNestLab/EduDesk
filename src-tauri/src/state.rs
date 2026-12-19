@@ -35,6 +35,8 @@ pub struct AppState {
     pub inspected_package: Mutex<Option<std::path::PathBuf>>,
     /// The plugin checked by `plugins_inspect`: (path, "file" or "folder", digest of its files).
     pub inspected_plugin: Mutex<Option<(std::path::PathBuf, String, String)>>,
+    /// The library checked by `community_check`, added by `community_add`.
+    pub inspected_library: Mutex<Option<crate::community::Fetched>>,
     /// Student records are refused while this is set (privacy lock, see students/lock.rs).
     pub locked: AtomicBool,
     /// Wrong passphrases in a row, to slow down guessing.
@@ -63,6 +65,7 @@ impl AppState {
             inspected_archive: Mutex::new(None),
             inspected_package: Mutex::new(None),
             inspected_plugin: Mutex::new(None),
+            inspected_library: Mutex::new(None),
             locked: AtomicBool::new(false),
             unlock_failures: std::sync::atomic::AtomicU32::new(0),
         }

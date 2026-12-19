@@ -5,6 +5,7 @@ mod assessments;
 mod backup;
 mod citation;
 mod commands;
+mod community;
 mod concept_maps;
 mod db;
 mod differentiation;
@@ -32,6 +33,12 @@ mod xlsx;
 #[doc(hidden)]
 pub mod plugin_tool {
     pub use crate::plugins::tool::*;
+}
+
+/// Building and signing a community library, for the `edlibrary` example. Not part of the app.
+#[doc(hidden)]
+pub mod library_tool {
+    pub use crate::community::tool::*;
 }
 
 use std::sync::Arc;
@@ -241,6 +248,7 @@ pub fn run() {
             commands::start_text_indexer(app.handle().clone(), st.clone());
             export::warm_up();
             plugins::tidy_dir(&st.paths.data_dir);
+            community::tidy_downloads(&st.paths.data_dir, &[]);
             app.manage(st);
             app.manage(ai::commands::Runs::default());
             app.manage(plugins::broker::Limiter::default());
@@ -408,6 +416,12 @@ pub fn run() {
             plugins::commands::plugins_audit,
             plugins::commands::plugins_call,
             plugins::commands::plugins_frame_stopped,
+            community::commands::community_check,
+            community::commands::community_add,
+            community::commands::community_list,
+            community::commands::community_refresh,
+            community::commands::community_remove,
+            community::commands::community_get,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,

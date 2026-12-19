@@ -1634,6 +1634,7 @@ dependencies = [
  "typst-layout",
  "typst-pdf",
  "ureq",
+ "url",
  "wiremock",
  "zip 9.10.0",
 ]

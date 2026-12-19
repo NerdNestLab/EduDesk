@@ -32,8 +32,8 @@ graph LR
     CMAP[concept-maps]:::opt
     SUB[substitute-mode]:::opt
     PKG[course-packages]:::opt
+    COMM[community]:::opt
   end
-  COMM[community]:::fut
 
   CAL --> COURSES
   LP --> COURSES

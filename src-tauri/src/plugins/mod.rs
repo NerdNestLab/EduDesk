@@ -58,7 +58,7 @@ const SETTING_DEVELOPER: &str = "plugins.developerMode";
 const SETTING_ALL_OFF: &str = "plugins.allOff";
 
 /// Publishers whose plugins EduDesk trusts by name: (publisher, base64 ed25519 public key).
-/// Empty until the community library (M16) has a publisher key; see ADR 0015 §3.
+/// Empty: EduDesk ships with no library and vouches for no publisher (ADR 0015 §3, ADR 0016 §2).
 pub const TRUSTED_KEYS: &[(&str, &str)] = &[];
 
 /// Permissions a plugin may ask for. Anything else in a manifest is refused.

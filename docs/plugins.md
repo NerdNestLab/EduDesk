@@ -136,7 +136,7 @@ The signature (`signature.json`, ed25519) covers every file. EduDesk shows the k
 
 | Shown as | When |
 |---|---|
-| **Verified** | Signed by a key EduDesk ships with (none yet; the community library, M16, will add them). |
+| **Verified** | Signed by a key EduDesk ships with. There are none: EduDesk comes with no library and vouches for no publisher (ADR 0016 §2). A plugin from a community library keeps its own trust level; the library's signature says where it came from, not who made it. |
 | **Signed** | Signed by a key EduDesk does not know. Installs normally; the key is pinned. |
 | **Unsigned** | Not signed. Installs and runs only with Developer mode on. |
 

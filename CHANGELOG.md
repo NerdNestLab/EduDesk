@@ -2,6 +2,20 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 16, Community Library (2026-12-19)
+
+### Added
+- **Community Library** (Workspace in the sidebar; turn it on under Modules): browse course packages and plugins that your school, department or colleagues share, and bring them in. EduDesk comes with **no library**: add one by the address its owner gives you.
+- **Adding a library** shows its name, what it offers and its signing key's fingerprint before anything is stored. EduDesk remembers the key and refuses any later index signed by another key, or older than the one it has.
+- **Browse** each library: search, filter by kind, subject and level, and see each entry's licence, author, version, size and whether you downloaded it before (or a newer version is out).
+- **Get** downloads an entry, keeps it only if it matches the library's signed size and checksum, and opens the same preview as a file you pick yourself: the Course Packages import preview or the Plugins install dialog. Nothing is added until you say so there. Plugins keep their own trust level and permissions.
+- EduDesk goes online only when you add, refresh or get; it sends nothing about you and no cookies. Only `https://` addresses (and `http://localhost` for trying a library on your own computer).
+- **For library hosts**: the guide `docs/community-library.md` and `cargo run --example edlibrary -- keygen | build` to sign a library folder.
+
+### Changed
+- Database schema v18 (`0018_community.sql`): `community_libraries`, `community_downloads`. Upgrading takes a `pre_migration` backup first.
+- The Modules page lists Community Library as a preview module, off by default (it needs Course Packages).
+
 ## Unreleased: Milestone 15, Plugin host (2026-12-19)
 
 ### Added

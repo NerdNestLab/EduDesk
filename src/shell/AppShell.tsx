@@ -38,6 +38,7 @@ import { SubstitutePage } from "@/modules/substitute/SubstitutePage";
 import { AnalyticsPage } from "@/modules/analytics/AnalyticsPage";
 import { PackagesPage } from "@/modules/packages/PackagesPage";
 import { PluginsPage } from "@/modules/plugins/PluginsPage";
+import { CommunityPage } from "@/modules/community/CommunityPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -62,6 +63,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   analytics: AnalyticsPage,
   packages: PackagesPage,
   plugins: PluginsPage,
+  community: CommunityPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

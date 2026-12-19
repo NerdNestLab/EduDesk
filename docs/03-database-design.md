@@ -547,6 +547,15 @@ Decisions in `docs/adr/0015-plugin-host.md`. A plugin's files live in `<data fol
 | `plugin_kv` | `plugin_id`, `key`, `value_json`, `updated_at`; no foreign key, so what a plugin stored can outlive its removal if the teacher keeps it (WITHOUT ROWID) |
 | `plugin_audit` | `plugin_id`, `at`, `method`, `outcome` (`ok`/`denied`/`limited`/`error`/`blocked`/`changed`), `detail` (ids and counts, never the data); the newest 1,000 entries per plugin are kept |
 
+## 3.3o Community library schema: `migrations/0018_community.sql` (Milestone 16)
+
+Decisions in `docs/adr/0016-community-library.md`. EduDesk ships with no library; a row is added only when the teacher adds one by its address. Downloads wait in `<data folder>/downloads/` until they are imported or installed, and are removed at start-up. Both tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `community_libraries` | `id`, `address` (of its `index.json`; unique), `name`, `description`, `homepage`, `public_key` (pinned when added; a refresh signed by another key is refused), `index_json` (the last checked index, exactly as sent, checked again when read), `index_updated` (the index's own time; an older index is refused), `fetched_at`, `added_at` |
+| `community_downloads` | `library_id` (CASCADE), `entry_id`, `kind` (`package`/`plugin`), `version`, `sha256`, `downloaded_at`; says "Downloaded" or "New version" in the list |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

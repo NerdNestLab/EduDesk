@@ -202,7 +202,8 @@ function HistoryRow({ h }: { h: ImportRecord }) {
   );
 }
 
-function ImportPreview({ preview: p, onCancel, onDone }: { preview: PackagePreview; onCancel: () => void; onDone: () => void }) {
+/** The checked package and the teacher's choices; also used by the Community Library. */
+export function ImportPreview({ preview: p, onCancel, onDone }: { preview: PackagePreview; onCancel: () => void; onDone: () => void }) {
   const terms = useWorkspace((s) => s.terms);
   const years = useWorkspace((s) => s.years);
   const navigate = useUI((s) => s.navigate);
