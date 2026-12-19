@@ -92,10 +92,16 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "substitute", name: "Substitute Teacher Mode", shortName: "Substitute", icon: "UserRoundCheck", version: "0.1.0",
-    description: "One-click substitute packets without exposing unnecessary student data.",
-    category: "optional", group: "teaching", phase: 5, status: "planned", dependencies: ["lessons"],
-    permissions: ["db", "files"], dataOwned: ["substitute_packets"], enabledByDefault: false,
-    capabilities: ["Class info, schedule, activities and materials", "Privacy-safe export"],
+    description: "A day's plan for whoever covers your classes: the classes from your calendar, your instructions and lessons, and school information, without exposing unnecessary student data.",
+    category: "optional", group: "teaching", phase: 5, status: "preview", dependencies: ["lessons", "calendar"],
+    permissions: ["db", "files"], dataOwned: ["substitute_packets", "substitute_info"], enabledByDefault: false,
+    capabilities: [
+      "Pick a day: its classes come from the calendar with the lesson planned in each",
+      "Instructions per class, a note, other duties, and work for spare time",
+      "School information written once (routines, emergencies, who to ask), ticked per packet",
+      "Class lists only if you ask: names as you choose, no student numbers or e-mails, support notes only when ticked",
+      "PDF or Word; a copy for another day in one step",
+    ],
   },
   {
     id: "documents", name: "Documents & Presentations", shortName: "Documents", icon: "Presentation", version: "0.1.0",
@@ -174,9 +180,15 @@ export const MODULES: ModuleManifest[] = [
   {
     id: "portfolio", name: "Teaching Portfolio", shortName: "Portfolio", icon: "Award", version: "0.1.0",
     description: "Collect your teaching record and generate professional portfolio documents.",
-    category: "optional", group: "insights", phase: 5, status: "planned", dependencies: ["courses"],
-    permissions: ["db", "files"], dataOwned: ["portfolio_items"], enabledByDefault: false,
-    capabilities: ["Courses taught, strategies and reflections", "Professional development records", "Portfolio document generation"],
+    category: "optional", group: "insights", phase: 5, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["portfolio_profile", "portfolio_entries", "portfolio_evidence"], enabledByDefault: false,
+    capabilities: [
+      "Teaching record for any period: courses, lessons taught, assessments, adapted lessons, strategies",
+      "Professional development with hours, service, awards, publications and reflections",
+      "Evidence linked to your courses, lessons, library, documents, concept maps and assessments",
+      "Reflections taken from your lessons in one step",
+      "Portfolio as PDF or Word with the sections you choose; never a student's name",
+    ],
   },
   {
     id: "workspace", name: "Personal Workspace", shortName: "Workspace", icon: "StickyNote", version: "0.1.0",

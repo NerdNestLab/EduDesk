@@ -2,6 +2,24 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 13, Substitute Teacher Mode and Teaching Portfolio (2026-12-18)
+
+### Added
+- **Substitute Teacher Mode** (Teaching in the sidebar; turn it on under Modules): a plan for a day you are away. Pick the date and its classes come from your calendar, with the lesson planned for each. Write instructions per class, a note, what else happens that day (filled from the calendar) and work for spare time. Add classes by hand or leave some out. It saves as you type.
+- **Update from the calendar** keeps what you wrote: classes that are still there keep their instructions, new ones are added, and a class you wrote for is never dropped silently. **Copy for another day** reuses a packet; the same weekly class keeps its instructions.
+- **School information** written once (arrival and keys, routines, behaviour, emergencies, who to ask, technology) and ticked per packet. A warning appears if a section looks like it holds a password.
+- **Class lists, only if you ask**: names as "Sam Lee", "Sam L." or the full name with the preferred one, optional pronouns, a grouping, a blank attendance sheet and, with a warning, support notes. They are read from your student records when you export and never stored in the packet; student numbers, e-mails and guardian details are never printed. They are never read while EduDesk is locked. Any student name typed elsewhere in the packet prints as "[student]".
+- Packets export as **PDF or Word** (lesson plans in full or by title, never your reflection, and a page for the substitute's notes) and go to the **Trash**.
+- **Teaching Portfolio** (Insights in the sidebar; turn it on under Modules): your professional record. A profile with a teaching statement; entries for teaching, professional development (with hours), service, awards, publications and talks, reflections and more; each with evidence linked from your courses, lessons, library, documents, concept maps and assessments.
+- **From lesson reflections**: turn the reflections you wrote after class into portfolio entries, with the lesson as evidence.
+- **Teaching record** for an academic year, a term, the calendar year, the last 12 months or any dates: courses, lessons taught and planned, assessments, adapted lessons, documents and maps made, the differentiation strategies you used, and development hours. Class sizes only while EduDesk is unlocked; never a name.
+- **Export your portfolio** as PDF or Word for a period, with the sections you choose. Entries go to the Trash.
+
+### Changed
+- Database schema v15 (`0015_substitute_portfolio.sql`): `substitute_info`, `substitute_packets`, `portfolio_profile`, `portfolio_entries`, `portfolio_evidence`. Upgrading takes a `pre_migration` backup first.
+- *Add sample* in each module: a packet for a day of the sample course, and three portfolio entries. Removing sample data removes them.
+- The Modules page lists Substitute Teacher Mode and the Teaching Portfolio as preview modules.
+
 ## Unreleased: Milestone 12, Differentiated Instruction and Concept Map Builder (2026-12-18)
 
 ### Added

@@ -551,7 +551,9 @@ pub fn has_sample_data(conn: &Connection) -> AppResult<bool> {
              OR EXISTS (SELECT 1 FROM documents WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM standards_frameworks WHERE is_sample = 1)
              OR EXISTS (SELECT 1 FROM lesson_adaptations WHERE is_sample = 1)
-             OR EXISTS (SELECT 1 FROM concept_maps WHERE is_sample = 1)",
+             OR EXISTS (SELECT 1 FROM concept_maps WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM substitute_packets WHERE is_sample = 1)
+             OR EXISTS (SELECT 1 FROM portfolio_entries WHERE is_sample = 1)",
         [],
         |r| r.get(0),
     )?)
@@ -1360,6 +1362,8 @@ pub fn remove_sample(conn: &mut Connection) -> AppResult<usize> {
         n += tx.execute("DELETE FROM standards_frameworks WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM lesson_adaptations WHERE is_sample = 1", [])?;
         n += tx.execute("DELETE FROM concept_maps WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM substitute_packets WHERE is_sample = 1", [])?;
+        n += tx.execute("DELETE FROM portfolio_entries WHERE is_sample = 1", [])?;
         tx.execute(
             "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM resource_tags)",
             [],
