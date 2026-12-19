@@ -31,6 +31,8 @@ import { AssessmentsPage } from "@/modules/assessments/AssessmentsPage";
 import { DocumentsPage } from "@/modules/documents/DocumentsPage";
 import { AutoPlannerPage } from "@/modules/auto-planner/AutoPlannerPage";
 import { OutcomeMapperPage } from "@/modules/outcomes/OutcomeMapperPage";
+import { ConceptMapsPage } from "@/modules/concept-maps/ConceptMapsPage";
+import { DifferentiationPage } from "@/modules/differentiation/DifferentiationPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -48,6 +50,8 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   documents: DocumentsPage,
   "auto-planner": AutoPlannerPage,
   outcomes: OutcomeMapperPage,
+  "concept-maps": ConceptMapsPage,
+  differentiation: DifferentiationPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

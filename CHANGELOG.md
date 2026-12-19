@@ -2,6 +2,30 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 12, Differentiated Instruction and Concept Map Builder (2026-12-18)
+
+### Added
+- **Differentiated Instruction** (Create in the sidebar; turn it on under Modules): separate versions of a lesson for students who need more support, an extension, or language support, or your own kind. The lesson itself is never changed. Start from a copy of the lesson or from scratch; edit the objectives (each can say which lesson objective it adapts), the timeline, the teaching sections, strategies and a note. It saves as you type.
+- **Strategy ideas** for each kind of version (a word bank with pictures, sentence starters, an open-ended question, sentence frames…): tick one to add it.
+- **Compare with the lesson**: readability figures (words a sentence, long words, a reading-grade estimate) for the lesson and the version, and objectives, timeline and sections side by side, marked *Same* or *Changed*. Each section shows its own readability as you write.
+- **Lesson changed since**: when the lesson is edited after a version was made, the page says so; *Mark as up to date* clears it once you have carried the changes over.
+- **AI draft** (with an AI provider set up): drafts a version for the level you choose, from the lesson only, never student data. EduDesk checks it against the lesson first (objectives that claim a source the lesson does not have, objectives with no adapted version, a timeline that does not fit the lesson) and shows what it found; *Add as adaptation* makes a new version you can edit.
+- Versions export as **PDF or Word** and go to the **Trash**. The lesson planner has an *Adaptations for other levels* button.
+- **Concept Map Builder** (Create in the sidebar; turn it on under Modules): draw how the ideas of a topic connect. Double-click to add a concept, drag to move it, drag its handle onto another concept to link them, and name each link ("produces", "is needed by"). Concepts have a kind (concept, example, question, note), a colour, a description, a course outcome and library references. Undo and Redo, keyboard shortcuts (Delete, arrows, Enter, Escape, Tab), zoom and pan, and *Tidy layout* to arrange the map in rows. It saves as you work.
+- **Start a map** empty or from a course plan (the course, its units, chapters and optionally lessons). *Add sample map* gives a map of cellular respiration in the sample course. Maps can be duplicated and go to the Trash.
+- **Export a map** as SVG, PNG or a one-page PDF, on a white background.
+
+### Changed
+- Database schema v14 (`0014_differentiation_maps.sql`): `lesson_adaptations`, `concept_maps`, `concept_nodes`, `concept_edges`; AI analyses can be adaptation drafts. Upgrading takes a `pre_migration` backup first.
+- Removing sample data removes the sample versions and the sample map.
+- The Modules page lists Differentiated Instruction and the Concept Map Builder as preview modules.
+- The development build's test AI provider answers adaptation drafts (with three planted problems for the check to find).
+
+### Fixed (found while testing)
+- In the map editor, selecting a concept moved the keyboard focus into its name box, so Delete and the arrow keys edited the name instead of the map; the name box now takes focus only when asked (Enter, double-click, a new concept).
+- Links and their phrases were hard to see on the dark theme.
+- An exported version said "Extension (Extension)" when its name was the level's, and printed an empty Notes column when no timeline step had notes.
+
 ## Unreleased: Milestone 11, Semester Auto-Planner and Learning Outcome Mapper (2026-12-18)
 
 ### Added

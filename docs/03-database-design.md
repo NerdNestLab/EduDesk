@@ -503,6 +503,19 @@ Decisions in `docs/adr/0011-planning.md`. The planner's schedule is the lessons'
 | `standards` | `framework_id` (CASCADE), `code`, `text`, `grouping` (strand or domain heading), `position` |
 | `outcome_standards` | PK (`outcome_id`, `standard_id`), both CASCADE; WITHOUT ROWID |
 
+## 3.3k Differentiation and concept map schema: `migrations/0014_differentiation_maps.sql` (Milestone 12)
+
+Decisions in `docs/adr/0012-differentiation-concept-maps.md`. An adaptation is a separate version of a lesson; nothing in it writes to the lesson. A map's concepts and links are saved together with the map's revision. All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `lesson_adaptations` | `lesson_id` (CASCADE), `level` (support / extension / language / custom), `title`, `content_json` (objectives with the lesson objective each adapts, timeline, sections without the reflection, strategies, note; validated), `source` (manual / lesson / ai / sample), `lesson_hash` (fingerprint of the lesson when made), `revision` (a save must name the current one), `is_sample`, `deleted_at` (Trash) |
+| `concept_maps` | `course_id` (CASCADE, nullable), `curriculum_node_id` (SET NULL: the unit, chapter or lesson it is about), `title`, `description`, `revision`, `is_sample`, `deleted_at` (Trash) |
+| `concept_nodes` | `map_id` (CASCADE), `label`, `description`, `kind` (concept / example / question / note), `color` (`#RRGGBB` or empty), `x`, `y`, `outcome_id` (SET NULL), `resource_ids_json`, `position` |
+| `concept_edges` | `map_id`, `from_id`, `to_id` (all CASCADE), `label` (the linking phrase), `directed`, `position`; `from_id <> to_id` |
+
+The migration also rebuilds `ai_analyses` to accept the kind `differentiate` (AI drafts of adaptations), keeping every row and index.
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

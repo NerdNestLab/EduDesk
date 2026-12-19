@@ -8,6 +8,7 @@ pub mod analysis;
 mod analysis_tests;
 pub mod commands;
 pub mod context;
+pub mod differentiate;
 pub mod drafts;
 pub mod keys;
 pub mod policy;
@@ -329,11 +330,12 @@ pub const TASKS: &[(&str, &[DataClass])] = &[
         ],
     ),
     (
+        // Lesson adaptations (Milestone 12): the lesson only, never anything about students.
         "differentiate",
         &[
             DataClass::UserPrompt,
+            DataClass::CourseMeta,
             DataClass::LessonContent,
-            DataClass::StudentAggregate,
         ],
     ),
 ];

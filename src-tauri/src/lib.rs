@@ -4,7 +4,9 @@ mod assessments;
 mod backup;
 mod citation;
 mod commands;
+mod concept_maps;
 mod db;
+mod differentiation;
 mod documents;
 mod error;
 mod export;
@@ -344,6 +346,18 @@ pub fn run() {
             planning::commands::outcome_links,
             planning::commands::outcome_links_set,
             planning::commands::outcomes_assessed,
+            differentiation::commands::adaptations_list,
+            differentiation::commands::adaptation_get,
+            differentiation::commands::adaptation_create,
+            differentiation::commands::adaptation_save,
+            differentiation::commands::adaptations_add_samples,
+            concept_maps::commands::concept_maps_list,
+            concept_maps::commands::concept_map_get,
+            concept_maps::commands::concept_map_create,
+            concept_maps::commands::concept_map_save,
+            concept_maps::commands::concept_map_duplicate,
+            concept_maps::commands::concept_maps_add_samples,
+            concept_maps::commands::concept_map_export,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,

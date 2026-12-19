@@ -145,9 +145,16 @@ pub async fn stream(req: &ChatRequest, sink: Sink<'_>) -> Result<Completion, AiE
 }
 
 fn analysis_kind(system: &str) -> Option<&'static str> {
-    ["paper", "textbook", "review", "questions", "rubric"]
-        .into_iter()
-        .find(|k| system.contains(&format!("Output format: EduDesk analysis ({k})")))
+    [
+        "paper",
+        "textbook",
+        "review",
+        "questions",
+        "rubric",
+        "differentiate",
+    ]
+    .into_iter()
+    .find(|k| system.contains(&format!("Output format: EduDesk analysis ({k})")))
 }
 
 /// `[Page 817]` blocks of the source in a request: (label number, text).
@@ -293,6 +300,51 @@ fn analysis_reply(kind: &str, request: &str) -> String {
                 qs.push(json!({"kind": "numeric", "stem": "Test provider: a question backed by an invented quotation (it should be flagged).", "value": "42", "tolerance": 0, "difficulty": "hard", "bloom": "apply", "quote": "every participant improved by exactly forty-seven percent after a single session", "page": pages[0].0.to_string()}));
             }
             json!({"questions": qs})
+        }
+        // An adapted lesson that keeps every objective but the last, adds one that claims to adapt
+        // an objective the lesson does not have, and runs ten minutes long: all three are flagged.
+        "differentiate" => {
+            let objectives: Vec<&str> = request
+                .lines()
+                .skip_while(|l| !l.starts_with("Objectives:"))
+                .skip(1)
+                .take_while(|l| l.starts_with("- "))
+                .map(|l| l.trim_start_matches("- ").trim())
+                .collect();
+            let minutes = request
+                .lines()
+                .find_map(|l| l.strip_prefix("Length: "))
+                .and_then(|l| l.split_whitespace().next())
+                .and_then(|n| n.parse::<u32>().ok())
+                .unwrap_or(50)
+                .max(30);
+            let keep = objectives
+                .len()
+                .saturating_sub(1)
+                .max(1)
+                .min(objectives.len());
+            let mut adapted: Vec<serde_json::Value> = objectives
+                .iter()
+                .take(keep)
+                .map(|o| json!({"text": format!("In smaller steps: {o}"), "bloom": "Understand", "basedOn": o}))
+                .collect();
+            adapted.push(json!({"text": "Test provider: an objective that claims a source the lesson does not have (it should be flagged).", "bloom": "apply", "basedOn": "Recite the periodic table"}));
+            json!({
+                "title": "Test provider version",
+                "summary": "Test provider: no AI was used. A real draft would say what changes here.",
+                "objectives": adapted,
+                "timeline": [
+                    {"kind": "intro", "title": "Key words with pictures", "minutes": 10},
+                    {"kind": "other", "title": "Guided practice in pairs", "minutes": minutes - 10},
+                    {"kind": "assessment", "title": "Exit ticket with sentence starters", "minutes": "10"}
+                ],
+                "sections": {
+                    "introduction": "Test provider: start with the key words and a picture for each.",
+                    "activities": "Test provider: pairs work through a worked example, then try one alone.",
+                    "reflection": "Test provider: this section is not part of an adaptation (it should be dropped)."
+                },
+                "strategies": ["Word bank with pictures", "Sentence starters", "word bank with pictures", "Worked example first"]
+            })
         }
         "rubric" => json!({
             "title": "Test rubric",
