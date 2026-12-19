@@ -1,7 +1,7 @@
 import {
   Award, BadgeCheck, Blocks, BookOpenText, CalendarClock, CalendarDays, ChartColumn, ClipboardCheck,
   FlaskConical, Globe, GraduationCap, LayoutDashboard, Library, Network, NotebookPen, PackageOpen,
-  Presentation, Settings, SlidersHorizontal, Sparkles, StickyNote, UserRoundCheck, Users, Workflow,
+  Presentation, Puzzle, Settings, SlidersHorizontal, Sparkles, StickyNote, UserRoundCheck, Users, Workflow,
   type LucideProps,
 } from "lucide-react";
 import { useUI } from "@/core/state/ui";
@@ -10,7 +10,7 @@ import { COLOR_ICONS } from "./ColorIcons";
 const ICONS = {
   Award, BadgeCheck, Blocks, BookOpenText, CalendarClock, CalendarDays, ChartColumn, ClipboardCheck,
   FlaskConical, Globe, GraduationCap, LayoutDashboard, Library, Network, NotebookPen, PackageOpen,
-  Presentation, Settings, SlidersHorizontal, Sparkles, StickyNote, UserRoundCheck, Users, Workflow,
+  Presentation, Puzzle, Settings, SlidersHorizontal, Sparkles, StickyNote, UserRoundCheck, Users, Workflow,
 } as const;
 
 export type IconName = keyof typeof ICONS;

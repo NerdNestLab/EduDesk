@@ -1,0 +1,12 @@
+{
+  "format": "edplugin",
+  "formatVersion": 1,
+  "id": "org.edudesk.examples.word-count",
+  "name": "Lesson word count",
+  "version": "1.0.0",
+  "description": "Counts the words in each lesson of a course and estimates reading time. An example plugin.",
+  "author": "EduDesk examples",
+  "entry": "index.html",
+  "permissions": ["courses:read", "lessons:read", "lessons:write", "storage", "notifications"],
+  "page": { "title": "Word count" }
+}

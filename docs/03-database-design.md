@@ -537,6 +537,16 @@ Decisions in `docs/adr/0014-analytics-packages.md`. Analytics are counted when a
 | `saved_reports` | `title`, `config_json` (period, from, to, course ids, sections; a JSON object of at most 64 KB), `created_at`, `updated_at` |
 | `package_imports` | `package_id` (the package's own id), `source_course_id` (the course it was made from, on the other computer), `title`, `file_name`, `course_id` (the course it became; SET NULL when deleted for good), `replaced_course_id` (the earlier import it sent to the Trash), `counts_json`, `imported_at` |
 
+## 3.3n Plugin schema: `migrations/0017_plugins.sql` (Milestone 15)
+
+Decisions in `docs/adr/0015-plugin-host.md`. A plugin's files live in `<data folder>/plugins/<id>/`; the database records what was installed, what the teacher allowed, what the plugin stored and what it asked for. Developer mode and the switch that turns all plugins off are settings (`plugins.developerMode`, `plugins.allOff`). All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `plugins` | `id` (the manifest's reverse-DNS id), `name`, `version`, `description`, `author`, `homepage`, `entry`, `page_title`, `permissions_json` (asked for), `granted_json` (allowed by the teacher), `files_json` (path, size and SHA-256 of every file, checked each time one is served), `trust` (`verified`/`signed`/`unsigned`), `signer_key` (pinned for updates), `source` (`file`/`folder`), `enabled`, `installed_at`, `updated_at` |
+| `plugin_kv` | `plugin_id`, `key`, `value_json`, `updated_at`; no foreign key, so what a plugin stored can outlive its removal if the teacher keeps it (WITHOUT ROWID) |
+| `plugin_audit` | `plugin_id`, `at`, `method`, `outcome` (`ok`/`denied`/`limited`/`error`/`blocked`/`changed`), `detail` (ids and counts, never the data); the newest 1,000 entries per plugin are kept |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

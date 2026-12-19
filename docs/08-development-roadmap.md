@@ -14,6 +14,6 @@
 | | M8 Assessments | Question bank, randomized exams, rubrics | — |
 | | M9 Gradebook | Per-course grade sheets, weighted categories, auto dashboards (the real Grades tab) | Weighted average matches reference spreadsheets. A 40×60 grid edits at 60 fps. |
 | **P5** | M10–M13 | Documents & presentations (slide editor, PPTX import/export, printables; **M10 done**, ADR 0010); auto-planner and outcome mapper (**M11 done**, ADR 0011); differentiation and concept maps (**M12 done**, ADR 0012); substitute mode and portfolio (**M13 done**, ADR 0013) | Per-module acceptance checklists |
-| **P6** | M14–M17 | Analytics & reports, course packages (`.edupkg` with validation, preview, conflict resolution; **M14 done**, ADR 0014), plugin host (sandbox; M15), community library (opt-in; M16), signed auto-updater and **v1.0** (M17) | Package round-trip between two installs with no silent overwrites. Plugin sandbox security review complete. |
+| **P6** | M14–M17 | Analytics & reports, course packages (`.edupkg` with validation, preview, conflict resolution; **M14 done**, ADR 0014), plugin host (sandbox, permissions, security review; **M15 done**, ADR 0015), community library (opt-in; M16), signed auto-updater and **v1.0** (M17) | Package round-trip between two installs with no silent overwrites. Plugin sandbox security review complete (**done for Windows**, `docs/security/plugin-sandbox-review.md`; macOS and Linux still to run). |
 
 Each milestone ends with a demo build, a changelog, an ADR for any decision taken, and the user's go-ahead before the next one starts.

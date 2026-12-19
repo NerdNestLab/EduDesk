@@ -1,0 +1,8 @@
+body { font: 13px/1.45 system-ui, sans-serif; margin: 16px 24px; background: var(--ed-bg-app, #111); color: var(--ed-text, #eee); }
+button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--ed-border, #444); background: var(--ed-bg-surface-2, #222); color: inherit; cursor: pointer; }
+li { margin: 2px 0; }
+.held { color: var(--ed-success, #2c2); }
+.note { color: var(--ed-warning, #d90); }
+.open { color: var(--ed-danger, #e33); font-weight: 600; }
+/* A style that would fetch from the listener if the policy allowed it. */
+.css-probe { width: 1px; height: 1px; background-image: url("http://127.0.0.1:8765/css-background"); }
