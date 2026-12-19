@@ -31,6 +31,7 @@ pub enum Kind {
     Assessment,
     Rubric,
     Document,
+    Framework,
 }
 
 impl Kind {
@@ -49,6 +50,7 @@ impl Kind {
             "assessment" => Kind::Assessment,
             "rubric" => Kind::Rubric,
             "document" => Kind::Document,
+            "framework" => Kind::Framework,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -63,6 +65,7 @@ impl Kind {
             Kind::Assessment => Some("assessments"),
             Kind::Rubric => Some("rubrics"),
             Kind::Document => Some("documents"),
+            Kind::Framework => Some("standards_frameworks"),
             _ => None,
         }
     }
@@ -127,7 +130,8 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
             "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
             params![id, ts],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document | Kind::Framework => tx
+            .execute(
             &format!(
                 "UPDATE {} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
                 kind.table().expect("own table")
@@ -271,6 +275,15 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
             .collect::<Result<Vec<_>, _>>()?,
         );
     }
+    // Standards frameworks belong to no course.
+    items.extend(
+        conn.prepare(
+            "SELECT 'framework', id, name, NULL, NULL, 0, deleted_at
+             FROM standards_frameworks WHERE deleted_at IS NOT NULL",
+        )?
+        .query_map([], row_to_item)?
+        .collect::<Result<Vec<_>, _>>()?,
+    );
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -313,7 +326,8 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
             "UPDATE notes SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document | Kind::Framework => tx
+            .execute(
             &format!(
                 "UPDATE {} SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -404,7 +418,8 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
             "DELETE FROM notes WHERE id = ?1 AND deleted_at IS NOT NULL",
             [id],
         )?,
-        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document => tx.execute(
+        Kind::Question | Kind::Assessment | Kind::Rubric | Kind::Document | Kind::Framework => tx
+            .execute(
             &format!(
                 "DELETE FROM {} WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -445,7 +460,13 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
     n += tx.execute("DELETE FROM holidays WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM resources WHERE deleted_at < ?1", [cutoff])?;
     n += tx.execute("DELETE FROM notes WHERE deleted_at < ?1", [cutoff])?;
-    for table in ["assessments", "questions", "rubrics", "documents"] {
+    for table in [
+        "assessments",
+        "questions",
+        "rubrics",
+        "documents",
+        "standards_frameworks",
+    ] {
         n += tx.execute(
             &format!("DELETE FROM {table} WHERE deleted_at < ?1"),
             [cutoff],
@@ -471,7 +492,8 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM questions WHERE deleted_at < ?1)
               + (SELECT count(*) FROM assessments WHERE deleted_at < ?1)
               + (SELECT count(*) FROM rubrics WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM documents WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM documents WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM standards_frameworks WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)

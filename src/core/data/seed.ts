@@ -111,8 +111,9 @@ function comps(list: Array<[LessonComponent["kind"], string, number]>): LessonCo
   return list.map(([kind, title, minutes]) => ({ id: `lc${++compSeq}`, kind, title, minutes }));
 }
 let objSeq = 0;
-function objs(list: Array<[Objective["bloom"], string]>): Objective[] {
-  return list.map(([bloom, text]) => ({ id: `ob${++objSeq}`, bloom, text }));
+/** Sample objectives, optionally linked to a course outcome (shown in the Outcome Mapper). */
+function objs(list: Array<[Objective["bloom"], string, string?]>): Objective[] {
+  return list.map(([bloom, text, outcomeId]) => ({ id: `ob${++objSeq}`, bloom, text, ...(outcomeId ? { outcomeId } : {}) }));
 }
 
 function lesson(p: Partial<Lesson> & Pick<Lesson, "id" | "courseId" | "title">): Lesson {
@@ -135,9 +136,9 @@ export const seedLessons: Lesson[] = [
   lesson({
     id: "l5", courseId: "c-bio201", unitId: "u3", chapterId: "ch6", title: "Cellular Respiration: Glycolysis", status: "ready", date: dayOffset(0, 9, 0), durationMinutes: 50,
     objectives: objs([
-      ["remember", "List the ten steps of glycolysis and their key enzymes."],
-      ["understand", "Explain where ATP and NADH are produced and consumed."],
-      ["apply", "Calculate net ATP yield from one glucose molecule."],
+      ["remember", "List the ten steps of glycolysis and their key enzymes.", "o3"],
+      ["understand", "Explain where ATP and NADH are produced and consumed.", "o3"],
+      ["apply", "Calculate net ATP yield from one glucose molecule.", "o3"],
       ["analyze", "Compare glycolysis under aerobic and anaerobic conditions."],
     ]),
     components: comps([
@@ -159,7 +160,7 @@ export const seedLessons: Lesson[] = [
     },
   }),
   lesson({ id: "l6", courseId: "c-bio201", unitId: "u3", chapterId: "ch6", title: "The Krebs Cycle", status: "draft", date: dayOffset(2, 9, 0),
-    objectives: objs([["understand", "Describe the inputs and outputs of the citric acid cycle."]]),
+    objectives: objs([["understand", "Describe the inputs and outputs of the citric acid cycle.", "o3"]]),
     components: comps([["intro", "Recap glycolysis", 5], ["lecture", "Krebs cycle", 30], ["activity", "Carbon tracking worksheet", 15], ["assessment", "Clicker check", 5]]) }),
   lesson({ id: "l7", courseId: "c-bio201", unitId: "u3", chapterId: "ch6", title: "Oxidative Phosphorylation", status: "draft", date: dayOffset(5, 9, 0) }),
   lesson({ id: "l8", courseId: "c-bio201", unitId: "u4", chapterId: "ch7", title: "Receptors and Signal Transduction", status: "draft", date: dayOffset(7, 9, 0) }),

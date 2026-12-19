@@ -12,6 +12,7 @@ mod extract;
 mod gradebook;
 mod library;
 mod models;
+mod planning;
 mod repo;
 mod search;
 mod state;
@@ -333,6 +334,16 @@ pub fn run() {
             gradebook::commands::gradebook_add_sample,
             gradebook::commands::gradebook_averages,
             gradebook::commands::gradebook_export,
+            planning::commands::planner_settings_get,
+            planning::commands::planner_settings_save,
+            planning::commands::frameworks_list,
+            planning::commands::framework_get,
+            planning::commands::framework_create,
+            planning::commands::framework_save,
+            planning::commands::framework_add_sample,
+            planning::commands::outcome_links,
+            planning::commands::outcome_links_set,
+            planning::commands::outcomes_assessed,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,
