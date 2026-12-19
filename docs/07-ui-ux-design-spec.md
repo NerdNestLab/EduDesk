@@ -1,5 +1,7 @@
 # 07 UI/UX Design Specification
 
+> Written before the code, in Milestone 0. File paths here are from the original design; the code's actual layout is in the README (Project layout) and docs/09 (Key files).
+
 ## 7.1 Brand
 
 **Name**: EduDesk. **Personality**: calm, competent, trustworthy. "A well-organized desk", not "edtech candy".

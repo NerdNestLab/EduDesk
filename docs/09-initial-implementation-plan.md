@@ -350,9 +350,12 @@ Not in this milestone (ADR 0017): an auto-updater (the user's earlier choices, k
 | 12 | Code signing (Windows SmartScreen, macOS notarization) | Still open at 1.0 (ADR 0017 §2): installers are unsigned (macOS ad-hoc signed), and docs/install.md explains the warnings. Add certificates as repository secrets for tauri-action when they exist. |
 | 13 | Scope creep from 23 modules | Strict phase gates; planned modules exist only as catalog entries and status cards until their milestone. |
 
-### Critical Files for Implementation
-- `catalog\modules.json`
-- `src\core\module-system\types.ts`
-- `src\data\port.ts`
-- `src\design-system\tokens.css`
-- `src-tauri\crates\core\migrations\0001_foundation.sql`
+### Key files
+
+The plan above used the layout from docs/04 (a `catalog/modules.json`, a `DataPort` with adapters, Rust crates). The code ended up simpler; these are the files that play those roles:
+- `src/core/modules/registry.ts` and `types.ts`: every module's identity, category, dependencies, permissions and owned data (planned as `catalog/modules.json` and `module-system/types.ts`).
+- `src/core/data/backend.ts`: the typed commands the window uses, with the in-memory preview used in the browser (planned as `src/data/port.ts` with adapters).
+- `src/styles/index.css`: design tokens and the dark and light themes (planned as `design-system/tokens.css`).
+- `src-tauri/migrations/` with `migrations.lock`, run by `src-tauri/src/db.rs` (planned as `crates/core/migrations`).
+- `src-tauri/src/lib.rs`: start-up, data folder, and the list of every command the window can call.
+- `src/shell/AppShell.tsx`: the page for each module.

@@ -1,5 +1,7 @@
 # 01 Software Architecture
 
+> Written before the code, in Milestone 0. File paths here are from the original design; the code's actual layout is in the README (Project layout) and docs/09 (Key files).
+
 ## 1.1 Architectural style
 
 EduDesk is a **local-first modular monolith**. It is one desktop process (Tauri 2) with two halves:

@@ -1,5 +1,7 @@
 # 02 Module Architecture
 
+> Written before the code, in Milestone 0. File paths here are from the original design; the code's actual layout is in the README (Project layout) and docs/09 (Key files).
+
 ## 2.1 Principles
 
 1. One module equals one folder `src/modules/<id>/`, one manifest, and one public API file (`index.ts`). **Modules never import another module's internals.** ESLint (`eslint-plugin-boundaries`) enforces this.

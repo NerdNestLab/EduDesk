@@ -39,19 +39,26 @@ Useful keys: `Ctrl K` search / command palette · `Ctrl B` sidebar · `Ctrl J` A
 ## Project layout
 
 ```
-brand/            logo (edudesk-icon.svg = concept D), earlier concepts, preview pages
-docs/             01–09 architecture, database, module, AI and UI specifications, roadmap, plan
+.github/workflows/  ci.yml (checks every change), release.yml (installers for a version tag)
+brand/              logo and brand assets
+docs/               architecture, database, modules, AI, UI, roadmap and plan (01–09),
+                    decisions (adr/), install and release guides, release notes, plugin
+                    and community-library guides, security review
+examples/plugins/   an example plugin
 src/
-  core/modules/   module manifest types + registry of all 23 modules
-  core/data/      domain types, sample seed, preview data store (replaced by Tauri/SQLite in M1)
-  core/state/     UI preferences, toolbar context
-  components/     design-system components, Logo, Icon, Dialog
-  shell/          AppShell, Sidebar, Toolbar, RightPanel, CommandPalette
-  modules/        dashboard, courses, lessons, module-manager, settings, planned
-src-tauri/        Rust backend (Tauri 2)
+  core/<area>/      types, logic and typed commands for each area (courses data, calendar,
+                    students, gradebook, ai, packages, plugins, community, …)
+  core/modules/     the registry of every module
+  components/       shared interface components
+  shell/            app shell, sidebar, toolbar, command palette
+  modules/<id>/     one folder per module's pages
+  styles/           design tokens and themes
+src-tauri/
+  src/              Rust backend: database, backups, search, exports, AI gateway, and one
+                    folder or file per area
+  migrations/       database migrations and migrations.lock
+  examples/         edplugin (pack and sign plugins), edlibrary (sign a community library)
 ```
-
-Milestone 1 moves this toward the full structure in `docs/04-project-structure.md` (a `DataPort` interface with memory and Tauri adapters, Rust crates for the database, backups and commands).
 
 ## Principles
 
