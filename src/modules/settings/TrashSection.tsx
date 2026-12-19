@@ -1,4 +1,4 @@
-import { BookMarked, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, FileText, GraduationCap, Library, ListTree, LoaderCircle, Palmtree, Presentation, RotateCcw, SlidersHorizontal, StickyNote, Table2, Trash2, Workflow } from "lucide-react";
+import { Award, BookMarked, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, FileText, GraduationCap, Library, ListTree, LoaderCircle, Palmtree, Presentation, RotateCcw, SlidersHorizontal, StickyNote, Table2, Trash2, UserRoundCheck, Workflow } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Button, Card, EmptyState } from "@/components/ui";
@@ -15,6 +15,8 @@ const KIND: Record<TrashItem["kind"], { label: string; icon: typeof Trash2 }> = 
   framework: { label: "Standards framework", icon: Library },
   adaptation: { label: "Lesson adaptation", icon: SlidersHorizontal },
   concept_map: { label: "Concept map", icon: Workflow },
+  substitute_packet: { label: "Substitute packet", icon: UserRoundCheck },
+  portfolio_entry: { label: "Portfolio entry", icon: Award },
   course: { label: "Course", icon: GraduationCap },
   unit: { label: "Unit", icon: ListTree },
   chapter: { label: "Chapter", icon: BookMarked },

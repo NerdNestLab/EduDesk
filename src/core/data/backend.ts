@@ -77,7 +77,7 @@ export type Op =
 
 export type TrashKind = "course" | "unit" | "chapter" | "lesson" | "deadline" | "event" | "holiday" | "resource" | "note";
 /** Items read on demand by their own module (Assessments), not part of the workspace snapshot. */
-export type ModuleTrashKind = "question" | "assessment" | "rubric" | "document" | "framework" | "adaptation" | "concept_map";
+export type ModuleTrashKind = "question" | "assessment" | "rubric" | "document" | "framework" | "adaptation" | "concept_map" | "substitute_packet" | "portfolio_entry";
 
 export interface TrashItem {
   kind: TrashKind | ModuleTrashKind;

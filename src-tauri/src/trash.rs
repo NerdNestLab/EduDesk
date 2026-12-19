@@ -34,6 +34,8 @@ pub enum Kind {
     Framework,
     Adaptation,
     ConceptMap,
+    SubstitutePacket,
+    PortfolioEntry,
 }
 
 impl Kind {
@@ -55,6 +57,8 @@ impl Kind {
             "framework" => Kind::Framework,
             "adaptation" => Kind::Adaptation,
             "concept_map" => Kind::ConceptMap,
+            "substitute_packet" => Kind::SubstitutePacket,
+            "portfolio_entry" => Kind::PortfolioEntry,
             other => {
                 return Err(AppError::Validation(format!(
                     "cannot move a {other} to the Trash"
@@ -72,6 +76,8 @@ impl Kind {
             Kind::Framework => Some("standards_frameworks"),
             Kind::Adaptation => Some("lesson_adaptations"),
             Kind::ConceptMap => Some("concept_maps"),
+            Kind::SubstitutePacket => Some("substitute_packets"),
+            Kind::PortfolioEntry => Some("portfolio_entries"),
             _ => None,
         }
     }
@@ -142,7 +148,9 @@ pub fn move_to_trash(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<(
         | Kind::Document
         | Kind::Framework
         | Kind::Adaptation
-        | Kind::ConceptMap => tx.execute(
+        | Kind::ConceptMap
+        | Kind::SubstitutePacket
+        | Kind::PortfolioEntry => tx.execute(
             &format!(
                 "UPDATE {} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
                 kind.table().expect("own table")
@@ -299,15 +307,25 @@ pub fn list(conn: &Connection) -> AppResult<Vec<TrashItem>> {
         .query_map([], row_to_item)?
         .collect::<Result<Vec<_>, _>>()?,
     );
-    // Standards frameworks belong to no course.
-    items.extend(
-        conn.prepare(
-            "SELECT 'framework', id, name, NULL, NULL, 0, deleted_at
-             FROM standards_frameworks WHERE deleted_at IS NOT NULL",
-        )?
-        .query_map([], row_to_item)?
-        .collect::<Result<Vec<_>, _>>()?,
-    );
+    // Standards frameworks, substitute packets and portfolio entries belong to no course.
+    for (kind, title, table) in [
+        ("framework", "name", "standards_frameworks"),
+        (
+            "substitute_packet",
+            "title || ' (' || date || ')'",
+            "substitute_packets",
+        ),
+        ("portfolio_entry", "title", "portfolio_entries"),
+    ] {
+        items.extend(
+            conn.prepare(&format!(
+                "SELECT '{kind}', id, {title}, NULL, NULL, 0, deleted_at
+                 FROM {table} WHERE deleted_at IS NOT NULL"
+            ))?
+            .query_map([], row_to_item)?
+            .collect::<Result<Vec<_>, _>>()?,
+        );
+    }
     items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at).then(a.title.cmp(&b.title)));
     Ok(items)
 }
@@ -356,7 +374,9 @@ pub fn restore(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<()> {
         | Kind::Document
         | Kind::Framework
         | Kind::Adaptation
-        | Kind::ConceptMap => tx.execute(
+        | Kind::ConceptMap
+        | Kind::SubstitutePacket
+        | Kind::PortfolioEntry => tx.execute(
             &format!(
                 "UPDATE {} SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -453,7 +473,9 @@ pub fn delete_forever(conn: &mut Connection, kind: Kind, id: &str) -> AppResult<
         | Kind::Document
         | Kind::Framework
         | Kind::Adaptation
-        | Kind::ConceptMap => tx.execute(
+        | Kind::ConceptMap
+        | Kind::SubstitutePacket
+        | Kind::PortfolioEntry => tx.execute(
             &format!(
                 "DELETE FROM {} WHERE id = ?1 AND deleted_at IS NOT NULL",
                 kind.table().expect("own table")
@@ -502,6 +524,8 @@ pub fn purge(conn: &mut Connection, cutoff: Option<&str>) -> AppResult<usize> {
         "standards_frameworks",
         "lesson_adaptations",
         "concept_maps",
+        "substitute_packets",
+        "portfolio_entries",
     ] {
         n += tx.execute(
             &format!("DELETE FROM {table} WHERE deleted_at < ?1"),
@@ -531,7 +555,9 @@ pub fn count_older_than(conn: &Connection, cutoff: &str) -> AppResult<i64> {
               + (SELECT count(*) FROM documents WHERE deleted_at < ?1)
               + (SELECT count(*) FROM standards_frameworks WHERE deleted_at < ?1)
               + (SELECT count(*) FROM lesson_adaptations WHERE deleted_at < ?1)
-              + (SELECT count(*) FROM concept_maps WHERE deleted_at < ?1)",
+              + (SELECT count(*) FROM concept_maps WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM substitute_packets WHERE deleted_at < ?1)
+              + (SELECT count(*) FROM portfolio_entries WHERE deleted_at < ?1)",
         [cutoff],
         |r| r.get(0),
     )?)

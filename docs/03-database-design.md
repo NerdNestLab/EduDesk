@@ -516,6 +516,18 @@ Decisions in `docs/adr/0012-differentiation-concept-maps.md`. An adaptation is a
 
 The migration also rebuilds `ai_analyses` to accept the kind `differentiate` (AI drafts of adaptations), keeping every row and index.
 
+## 3.3l Substitute packet and portfolio schema: `migrations/0015_substitute_portfolio.sql` (Milestone 13)
+
+Decisions in `docs/adr/0013-substitute-portfolio.md`. Packets store no student data: class lists are read from the student tables at export, with the options in `roster_json`. Portfolio evidence points into several tables, so per-table triggers (not foreign keys) remove it when its target is deleted for good. All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `substitute_info` | one row (`id = 1`): `content_json` (school information sections: arrival, routines, behaviour, emergency, contacts, technology), `updated_at` (a save must name it) |
+| `substitute_packets` | `title`, `date`, `content_json` (classes with time, room, course, lesson, instructions and whether included; note, also today, spare time, info sections ticked, full lesson plans; validated), `roster_json` (courses to list, name style, pronouns, grouping, attendance sheet, support notes), `revision`, `is_sample`, `deleted_at` (Trash) |
+| `portfolio_profile` | one row (`id = 1`): `content_json` (name on the portfolio, role, institution, statement), `updated_at` |
+| `portfolio_entries` | `kind` (teaching / development / service / award / publication / reflection / other), `title`, `start_date`, `end_date` (not before the start), `organisation`, `hours` (0–10000), `description`, `revision`, `is_sample`, `deleted_at` (Trash) |
+| `portfolio_evidence` | `entry_id` (CASCADE), `target_kind` (course / lesson / resource / document / concept_map / assessment), `target_id`, `position`; removed by `tr_portfolio_*` triggers when the target row is deleted |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

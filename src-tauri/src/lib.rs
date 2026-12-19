@@ -15,10 +15,12 @@ mod gradebook;
 mod library;
 mod models;
 mod planning;
+mod portfolio;
 mod repo;
 mod search;
 mod state;
 mod students;
+mod substitute;
 mod trash;
 mod workspace;
 mod xlsx;
@@ -358,6 +360,23 @@ pub fn run() {
             concept_maps::commands::concept_map_duplicate,
             concept_maps::commands::concept_maps_add_samples,
             concept_maps::commands::concept_map_export,
+            substitute::commands::substitute_info_get,
+            substitute::commands::substitute_info_save,
+            substitute::commands::substitute_packets_list,
+            substitute::commands::substitute_packet_get,
+            substitute::commands::substitute_packet_create,
+            substitute::commands::substitute_packet_save,
+            substitute::commands::substitute_packet_duplicate,
+            substitute::commands::substitute_add_samples,
+            substitute::commands::substitute_roster_info,
+            substitute::commands::substitute_export,
+            portfolio::commands::portfolio_profile_get,
+            portfolio::commands::portfolio_profile_save,
+            portfolio::commands::portfolio_entries_list,
+            portfolio::commands::portfolio_entry_create,
+            portfolio::commands::portfolio_entry_save,
+            portfolio::commands::portfolio_add_samples,
+            portfolio::commands::portfolio_teaching_record,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,
