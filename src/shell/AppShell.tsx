@@ -29,6 +29,8 @@ import { LessonReviewerPage } from "@/modules/ai-modules/LessonReviewerPage";
 import { StudentsPage } from "@/modules/students/StudentsPage";
 import { AssessmentsPage } from "@/modules/assessments/AssessmentsPage";
 import { DocumentsPage } from "@/modules/documents/DocumentsPage";
+import { AutoPlannerPage } from "@/modules/auto-planner/AutoPlannerPage";
+import { OutcomeMapperPage } from "@/modules/outcomes/OutcomeMapperPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -44,6 +46,8 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   students: StudentsPage,
   assessments: AssessmentsPage,
   documents: DocumentsPage,
+  "auto-planner": AutoPlannerPage,
+  outcomes: OutcomeMapperPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

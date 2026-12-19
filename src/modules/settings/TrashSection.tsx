@@ -12,6 +12,7 @@ const KIND: Record<TrashItem["kind"], { label: string; icon: typeof Trash2 }> = 
   assessment: { label: "Assessment", icon: ClipboardCheck },
   rubric: { label: "Rubric", icon: Table2 },
   document: { label: "Document", icon: Presentation },
+  framework: { label: "Standards framework", icon: Library },
   course: { label: "Course", icon: GraduationCap },
   unit: { label: "Unit", icon: ListTree },
   chapter: { label: "Chapter", icon: BookMarked },

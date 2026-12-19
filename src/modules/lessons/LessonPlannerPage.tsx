@@ -368,6 +368,18 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
                     placeholder="Students will be able to…"
                     className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-[13px] text-fg outline-none hover:border-line focus:border-accent"
                   />
+                  {course && course.outcomes.length > 0 && (
+                    <select
+                      aria-label="Course outcome"
+                      title={course.outcomes.find((x) => x.id === o.outcomeId)?.text ?? "Which course outcome this objective works towards"}
+                      value={o.outcomeId && course.outcomes.some((x) => x.id === o.outcomeId) ? o.outcomeId : ""}
+                      onChange={(e) => edit(`obj-o-${o.id}`, { objectives: lesson.objectives.map((x) => (x.id === o.id ? { ...x, outcomeId: e.target.value || undefined } : x)) })}
+                      className="h-7 w-24 shrink-0 rounded-md border border-line bg-transparent px-1.5 text-xs text-muted outline-none focus:border-accent"
+                    >
+                      <option value="">Outcome…</option>
+                      {course.outcomes.map((x, k) => <option key={x.id} value={x.id}>{x.code || `Outcome ${k + 1}`}</option>)}
+                    </select>
+                  )}
                   {o.origin && <Sparkles size={12} className="shrink-0 text-spark" aria-label={o.origin === "ai" ? "AI draft" : "AI-assisted"} />}
                   <IconButton icon={Trash2} label="Remove objective" className="h-7 w-7 opacity-0 group-hover:opacity-100 hover:text-danger"
                     onClick={() => edit("objectives", { objectives: lesson.objectives.filter((x) => x.id !== o.id) })} />

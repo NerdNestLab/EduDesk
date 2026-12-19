@@ -236,6 +236,20 @@ Acceptance checklist: ADR 0010, end. Not checked by hand: opening the exports in
 
 Not in this milestone (ADR 0010): infographics, posters and illustrations; AI slide drafting; pictures in printables; animations, charts, tables, SmartArt and media on slides; presenter view; 4:3; master editing; re-importing over an existing deck.
 
+### 9.3.12 Milestone 11 Semester Auto-Planner and Learning Outcome Mapper status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0011-planning.md`; P5 split M11 planning / M12 differentiation and concept maps / M13 substitute mode and portfolio):
+- **Migration 0013** (`0013_planning.sql`): planner settings per course, standards frameworks, standards, outcome–standard links. Tested on a fresh copy of the real workspace, still at v3: upgraded v3 → v13 in one start.
+- **Rust** `src-tauri/src/planning/`: validated planner settings, frameworks with a conflict check and id-keeping saves, links, assessed-question counts per outcome, the sample framework; 10 commands. Frameworks join the Trash, sample removal and purge.
+- **Frontend**: `src/core/planning/` (the pure planner and coverage, the standards paste/CSV reader, typed commands with an in-memory browser preview) and `src/modules/auto-planner/`, `src/modules/outcomes/` (coverage, course outcomes, frameworks). A *Course outcome* menu on lesson objectives; a *Coverage* button on a course's outcomes.
+- Tests: 174 Rust (plus 3 ignored), 8 new: settings validation and fallback, framework create/save with kept ids and conflicts, links (unknown ids refused, kept through the Trash), assessed counts without trashed items, Trash and purge, samples. 147 vitest (17 new: classes and holidays, exam days, taught/locked/moved lessons, the three strategies, overflow and warnings, coverage cells and findings, repeated objectives, standards import formats). Clippy, `tsc` and the build clean.
+- Checked in the browser preview: three plans over a longer range, a hand move, apply and Undo; an objective linked from the findings; the sample framework; a framework pasted with groups and codes; an outcome linked to a standard; a new outcome. In the desktop app on a copy of the real workspace: migration v3 → v13; plans on the real calendar; apply (dates checked in the database) and Undo; the sample framework; standards linked to an outcome; a linked standard removed (asks first, *Keep them* keeps it); the framework trashed and restored from Settings → Trash with its links; an objective linked from the findings (saved to the lesson); coverage CSV and PDF exported and opened.
+- Found and fixed during the checks: typing a date into the planner's day boxes reset it mid-typing; lessons dated before the first day were listed as kept elsewhere; the coverage PDF's columns were all one width; the sample lessons' objectives had no outcomes, so the preview showed an empty matrix; the remove-standards question read awkwardly.
+
+Acceptance checklist: ADR 0011, end. Not checked by hand: the Word report (same export path as the PDF); the PDF after the column-width change (the same table-width option the assessment exports use; the file was written, the viewer did not draw it); planning with class days for a course without calendar classes in the desktop app (vitest and the browser preview cover it).
+
+Not in this milestone (ADR 0011): AI scheduling or suggestions; writing planned classes into the calendar; frameworks shipped or imported online; outcome-weighted grades; pool questions in coverage; accreditation exports.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

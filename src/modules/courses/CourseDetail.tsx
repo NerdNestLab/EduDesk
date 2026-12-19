@@ -119,6 +119,7 @@ function CourseHeader({ course: c }: { course: Course }) {
 
 /* ---------------- Overview ---------------- */
 function OverviewTab({ course: c }: { course: Course }) {
+  const mapperOn = useIsEnabled("outcomes");
   const lessons = useWorkspace(useShallow((s) => s.lessons.filter((l) => l.courseId === c.id)));
   const units = useWorkspace(useShallow((s) => s.units.filter((u) => u.courseId === c.id)));
   const prepared = lessons.filter((l) => l.status !== "draft").length;
@@ -156,7 +157,9 @@ function OverviewTab({ course: c }: { course: Course }) {
         <Card title="Description" icon={BookMarked}>
           <p className="text-[13px] leading-relaxed text-muted">{c.description || "Add a description of the course."}</p>
         </Card>
-        <Card title="Course learning outcomes" icon={Target} actions={<span className="text-[11px] text-subtle">Mapped to lessons in the Outcome Mapper (phase 5)</span>}>
+        <Card title="Course learning outcomes" icon={Target} actions={mapperOn
+          ? <Button size="sm" variant="ghost" onClick={() => navigate("outcomes", { courseId: c.id, tab: c.outcomes.length ? "coverage" : "outcomes" })}>{c.outcomes.length ? "Coverage" : "Add outcomes"}</Button>
+          : <span className="text-[11px] text-subtle">Edit them in the Outcome Mapper module</span>}>
           {c.outcomes.length === 0 ? (
             <p className="text-[13px] text-muted">No outcomes defined yet.</p>
           ) : (

@@ -2,6 +2,28 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 11, Semester Auto-Planner and Learning Outcome Mapper (2026-12-18)
+
+### Added
+- **Semester Auto-Planner** (Planning in the sidebar; turn it on under Modules): plans a course's lessons, in curriculum order, into its classes from the calendar between a first and last day (the term by default). Holidays are skipped, exam days kept free (optional), and taught and locked lessons stay where they are. A course with no classes in the calendar uses class days and a time you pick.
+- **Three plans side by side**: *In order*, *Catch-up after units* (a spare class after each unit) and *Review before exams* (the class before each exam kept for review), each with lessons planned, the last lesson's day, spare classes and how many lessons move. Warnings for lessons with no class left, lessons longer than their class, lessons out of order and lessons dated earlier but not marked taught.
+- **Class by class**: move a lesson to a free class, lock a lesson to its current date, undo a move. *Apply* lists every change first, then writes the new dates in one step with Undo.
+- **Learning Outcome Mapper** (Planning in the sidebar; turn it on under Modules): a coverage matrix of course outcomes × units (lesson objectives linked to each outcome), with the lessons that teach each outcome, the questions that test it, its standards and the Bloom levels of its objectives. Click a cell to see the objectives.
+- **Findings**: outcomes not taught or not assessed, outcomes taught only at Remember/Understand, outcomes with no standard, objectives with no outcome (link them right there), repeated objectives, and standards no outcome meets.
+- **Standards frameworks**: your own lists of standards, shared by all courses. Type them, paste them from a document or spreadsheet, or open a CSV file; codes and group headings are recognised. *Add sample framework* gives 12 invented standards to try. Link outcomes to standards. Frameworks go to the Trash and come back with their links.
+- **Course outcomes** can be edited, reordered, added and removed on the mapper's *Course outcomes* tab; the lesson planner has a *Course outcome* menu on each objective, and a course's Overview links to its coverage.
+- **Reports**: the matrix as CSV, or the matrix and findings as PDF or Word.
+
+### Changed
+- Database schema v13 (`0013_planning.sql`): `planner_settings`, `standards_frameworks`, `standards`, `outcome_standards`. Upgrading takes a `pre_migration` backup first.
+- Removing sample data removes the sample framework. The sample lessons' objectives are linked to outcomes in the browser preview.
+- The Modules page lists the Auto-Planner and the Outcome Mapper as preview modules.
+
+### Fixed (found while testing on a copy of real data)
+- Typing a date into the planner's first or last day reset it while typing.
+- The planner listed lessons dated before the first day as "kept on a day without a class".
+- The coverage PDF gave every column the same width, so outcome texts wrapped word by word.
+
 ## Unreleased: Milestone 10, Documents & Presentations (2026-12-18)
 
 ### Added

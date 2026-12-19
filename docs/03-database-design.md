@@ -492,6 +492,17 @@ Decisions in `docs/adr/0010-documents-presentations.md`. The `PRESENTATION` enti
 | `document_versions` | `document_id` (CASCADE), `label`, `reason` (manual / before_restore), `snapshot_json` (title, theme, paper, slides, body) |
 | `document_media` | PK (`document_id`, `sha256`): pictures used by the document or its versions, so unused-file cleanup keeps them |
 
+## 3.3j Planning schema: `migrations/0013_planning.sql` (Milestone 11)
+
+Decisions in `docs/adr/0011-planning.md`. The planner's schedule is the lessons' own `planned_date`; only its per-course choices are stored. Standards frameworks are the teacher's own lists, shared by all courses. All tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `planner_settings` | `course_id` (PK, CASCADE), `settings_json` (locked lessons, first/last day, class days and time, keep exam days free, plan chosen last; validated, damaged JSON falls back to defaults) |
+| `standards_frameworks` | `name`, `description`, `is_sample`, `deleted_at` (Trash), `updated_at` (a save must name the current one) |
+| `standards` | `framework_id` (CASCADE), `code`, `text`, `grouping` (strand or domain heading), `position` |
+| `outcome_standards` | PK (`outcome_id`, `standard_id`), both CASCADE; WITHOUT ROWID |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).
