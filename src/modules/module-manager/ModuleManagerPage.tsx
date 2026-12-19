@@ -100,7 +100,7 @@ export function ModuleManagerPage() {
                           <span className="text-[11px] text-subtle">v{m.version}</span>
                           {m.category === "core" && <Badge tone="accent"><Lock size={10} /> Core</Badge>}
                           {m.category === "future" && <Badge tone="spark">Future</Badge>}
-                          {m.status === "preview" ? <Badge tone="success">Interface ready</Badge> : <Badge>Phase {m.phase}</Badge>}
+                          {m.status === "planned" && <Badge>Phase {m.phase}</Badge>}
                         </div>
                         <p className="truncate text-xs text-muted">{m.description}</p>
                       </button>

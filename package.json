@@ -1,7 +1,7 @@
 {
   "name": "edudesk",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "EduDesk — a local-first, modular teaching management studio.",
   "license": "MIT",
   "type": "module",

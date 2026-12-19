@@ -204,6 +204,41 @@ pub(crate) mod tests {
         assert_eq!(ok, "ok");
     }
 
+    /// Released migrations never change (docs/03 §3.4, ADR 0017 §3). `migrations/migrations.lock`
+    /// holds each one's SHA-256 (line endings ignored); a new migration adds a line, nothing else.
+    #[test]
+    fn released_migrations_are_unchanged() {
+        use sha2::{Digest, Sha256};
+        let lock: Vec<(&str, &str)> = include_str!("../migrations/migrations.lock")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| l.split_once(char::is_whitespace).expect("name and SHA-256"))
+            .map(|(n, h)| (n, h.trim()))
+            .collect();
+        for (i, (name, sql)) in MIGRATIONS.iter().enumerate() {
+            let hash = crate::archive::hex(&Sha256::digest(sql.replace('\r', "").as_bytes()));
+            let Some((locked, want)) = lock.get(i) else {
+                panic!("{name} is not in migrations/migrations.lock. Add the line:\n{name} {hash}");
+            };
+            assert_eq!(
+                locked,
+                name,
+                "migrations.lock line {} is for another migration",
+                i + 1
+            );
+            assert_eq!(
+                *want, hash,
+                "{name} was changed after it was released. Put it back and add a new migration instead."
+            );
+        }
+        assert_eq!(
+            lock.len(),
+            MIGRATIONS.len(),
+            "migrations.lock lists a migration that no longer exists"
+        );
+    }
+
     #[test]
     fn reopening_does_not_migrate_again() {
         let dir = tempfile::tempdir().unwrap();

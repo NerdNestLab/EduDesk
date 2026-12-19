@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "EduDesk",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "org.edudesk.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -34,6 +34,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "EduDesk contributors",
+    "copyright": "Copyright (c) 2026 EduDesk contributors. MIT License.",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/NerdNestLab/EduDesk",
+    "category": "Education",
+    "shortDescription": "A local-first planning and classroom app for teachers",
+    "longDescription": "EduDesk keeps a teacher's courses, lessons, students, assessments and grades in one place, saved on their own computer. It works offline; nothing goes online unless the teacher asks.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +49,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

@@ -2,7 +2,24 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
-## Unreleased: Milestone 16, Community Library (2026-12-19)
+## 1.0.0: Milestone 17, Version 1.0 (2026-12-19)
+
+The first release meant for teachers to install. It contains everything in the milestones below. Install help: `docs/install.md`; release notes: `docs/release-notes/v1.0.0.md`.
+
+### Added
+- **Installers** for Windows (`-setup.exe` and `.msi`), macOS (one `.dmg` for Apple silicon and Intel) and Linux (`.deb`, `.rpm`, `.AppImage`), built by a release workflow when a version tag is pushed. The workflow checks that the tag, the version numbers and this changelog agree, runs all tests, and makes a **draft** release that a person reviews and publishes.
+- **Install guide** (`docs/install.md`): which file to pick, the first-run warnings and how to get past them, checking a download's SHA-256, where your work is kept, updating and uninstalling (your data stays). **Release guide** (`docs/release.md`) for whoever makes a release.
+
+### Changed
+- Version 1.0.0. Settings → About and every built-in module on the Modules page show it; the Milestone 0 "Interface ready" badge is gone, since every module is built.
+- Installer details: publisher, copyright, licence, homepage, category and descriptions. The macOS app is ad-hoc signed so it starts on Apple silicon.
+- Released database migrations are now locked: `src-tauri/migrations/migrations.lock` holds each one's SHA-256, and a test fails if one changes.
+
+### Not in 1.0
+- **No auto-updater**: EduDesk never checks for updates by itself; install a newer version over the old one and your work stays.
+- **Installers are not code-signed** yet: Windows SmartScreen and macOS Gatekeeper warn the first time (ADR 0017 §2).
+
+## Milestone 16, Community Library (2026-12-19)
 
 ### Added
 - **Community Library** (Workspace in the sidebar; turn it on under Modules): browse course packages and plugins that your school, department or colleagues share, and bring them in. EduDesk comes with **no library**: add one by the address its owner gives you.
@@ -16,7 +33,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - Database schema v18 (`0018_community.sql`): `community_libraries`, `community_downloads`. Upgrading takes a `pre_migration` backup first.
 - The Modules page lists Community Library as a preview module, off by default (it needs Course Packages).
 
-## Unreleased: Milestone 15, Plugin host (2026-12-19)
+## Milestone 15, Plugin host (2026-12-19)
 
 ### Added
 - **Plugins** (Workspace in the sidebar; turn it on under Modules): add small tools made by others as `.edplugin` files. Each runs as a page in a sealed-off frame with **no internet**, and sees only what you allow.
@@ -34,7 +51,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - The window's content policy allows frames only from the plugin protocol's own addresses.
 - The Modules page lists Plugins as a preview module, off by default.
 
-## Unreleased: Milestone 14, Analytics & Reports and Course Packages (2026-12-18)
+## Milestone 14, Analytics & Reports and Course Packages (2026-12-18)
 
 ### Added
 - **Analytics & Reports** (Insights in the sidebar; turn it on under Modules): how your courses are going, for an academic year, a term, the calendar year, the last 12 months or any dates, and the courses and sections you choose.
@@ -49,7 +66,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - Database schema v16 (`0016_analytics_packages.sql`): `saved_reports`, `package_imports`. Upgrading takes a `pre_migration` backup first.
 - The Modules page lists Analytics & Reports and Course Packages as preview modules.
 
-## Unreleased: Milestone 13, Substitute Teacher Mode and Teaching Portfolio (2026-12-18)
+## Milestone 13, Substitute Teacher Mode and Teaching Portfolio (2026-12-18)
 
 ### Added
 - **Substitute Teacher Mode** (Teaching in the sidebar; turn it on under Modules): a plan for a day you are away. Pick the date and its classes come from your calendar, with the lesson planned for each. Write instructions per class, a note, what else happens that day (filled from the calendar) and work for spare time. Add classes by hand or leave some out. It saves as you type.
@@ -67,7 +84,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - *Add sample* in each module: a packet for a day of the sample course, and three portfolio entries. Removing sample data removes them.
 - The Modules page lists Substitute Teacher Mode and the Teaching Portfolio as preview modules.
 
-## Unreleased: Milestone 12, Differentiated Instruction and Concept Map Builder (2026-12-18)
+## Milestone 12, Differentiated Instruction and Concept Map Builder (2026-12-18)
 
 ### Added
 - **Differentiated Instruction** (Create in the sidebar; turn it on under Modules): separate versions of a lesson for students who need more support, an extension, or language support, or your own kind. The lesson itself is never changed. Start from a copy of the lesson or from scratch; edit the objectives (each can say which lesson objective it adapts), the timeline, the teaching sections, strategies and a note. It saves as you type.
@@ -91,7 +108,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - Links and their phrases were hard to see on the dark theme.
 - An exported version said "Extension (Extension)" when its name was the level's, and printed an empty Notes column when no timeline step had notes.
 
-## Unreleased: Milestone 11, Semester Auto-Planner and Learning Outcome Mapper (2026-12-18)
+## Milestone 11, Semester Auto-Planner and Learning Outcome Mapper (2026-12-18)
 
 ### Added
 - **Semester Auto-Planner** (Planning in the sidebar; turn it on under Modules): plans a course's lessons, in curriculum order, into its classes from the calendar between a first and last day (the term by default). Holidays are skipped, exam days kept free (optional), and taught and locked lessons stay where they are. A course with no classes in the calendar uses class days and a time you pick.
@@ -113,7 +130,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - The planner listed lessons dated before the first day as "kept on a day without a class".
 - The coverage PDF gave every column the same width, so outcome texts wrapped word by word.
 
-## Unreleased: Milestone 10, Documents & Presentations (2026-12-18)
+## Milestone 10, Documents & Presentations (2026-12-18)
 
 ### Added
 - **Documents & Presentations** (Create in the sidebar): slide decks, handouts, worksheets and other printables, per course or shared. *Add samples* gives the first sample course a presentation and an exit-ticket worksheet.
@@ -137,7 +154,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - The version name box was not focused when Versions opened.
 - The sample worksheet printed its title twice.
 
-## Unreleased: Milestone 9, Gradebook (2026-12-18)
+## Milestone 9, Gradebook (2026-12-18)
 
 ### Added
 - **A gradebook in every course** (the course *Grades* tab; needs the Students module, works in the desktop app). *Add sample grades* fills a sample course's sheet so you can try it.
@@ -159,7 +176,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - Long column titles overlapped on the dashboard's chart.
 - The erase dialog now says that grades are removed too.
 
-## Unreleased: Milestone 8, Assessments (2026-12-18)
+## Milestone 8, Assessments (2026-12-18)
 
 ### Added
 - **Assessments** (Teaching in the sidebar), with a course picker and three tabs. *Add sample questions* gives the first sample course eight questions, a rubric and a quiz.
@@ -182,7 +199,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - New questions, rubrics and quizzes could not be saved ("needs an id"); they now get one on first save.
 - The quiz's shuffle switches now show their labels.
 
-## Unreleased: Milestone 7, Students (2026-12-18)
+## Milestone 7, Students (2026-12-18)
 
 ### Added
 - **Students** (Teaching in the sidebar; turn it on in Modules). A list of all your students with search, a course filter and current / left / all; a side panel to add or edit a student (preferred name, pronouns, student number, e-mail, guardian, notes, and support and accommodations, which are marked sensitive) and choose their courses. *Add sample class lists* fills the sample courses with invented students and three weeks of registers; they go when you remove the sample data.
@@ -198,7 +215,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 ### Fixed
 - Dates without a time (registers, deadlines, calendar days) could show one day early west of Greenwich, because they were read as midnight UTC.
 
-## Unreleased: Milestone 6, AI Modules (2026-12-18)
+## Milestone 6, AI Modules (2026-12-18)
 
 ### Added
 - **Research → Lesson** (AI tools in the sidebar; turn it on in Modules). Pick a paper from your library and its pages, and make a lesson plan, a journal-club guide or a case study. EduDesk reads the PDF page by page and takes the printed page numbers from the citation (pp. 721–724), or from the number you give for the file's first page. The result lists what the authors report (question, methods, results, conclusions, limitations), each with a short quotation that EduDesk looks up in the PDF: *Found on p. 722*, *Found on p. 722, not 721* (the right page is given), *Close wording, check it* or *Not in the pages sent: unverified*. Unverified findings start unticked. *Show page* opens the text of the page with the quotation highlighted. The AI's own explanation for students is kept apart and labelled. *Create lesson* makes a new draft lesson with the findings you ticked, AI-labelled objectives and sections, and the paper attached with its pages.
@@ -211,7 +228,7 @@ All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 - Database schema v8 (`0008_ai_modules.sql`): `resource_pages` (text of each page, shared by duplicate files), `ai_analyses`, `file_blobs.page_kind`, `resources.page_offset`. Upgrading takes a `pre_migration` backup first (tested on a copy of a v7 workspace).
 - Phone-number detection no longer catches a reference's volume, year and page, as in "12 (1981) 721".
 
-## Unreleased: Milestone 5, AI Gateway (2026-12-18)
+## Milestone 5, AI Gateway (2026-12-18)
 
 ### Added
 - **Connect an AI provider** (Settings → AI providers): Anthropic Claude, OpenAI, Google Gemini, Ollama (models on your own computer, offline) or any OpenAI-compatible endpoint (LM Studio, a school gateway…). *Save and test* checks the connection and fills in the model list. Keys go into your operating system's keychain and are never shown again; EduDesk only shows their last four characters. AI stays optional: with no provider, every part of EduDesk works as before.

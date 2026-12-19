@@ -14,6 +14,7 @@ import { TrashSection } from "./TrashSection";
 import { TransferSection } from "./TransferSection";
 import { StudentPrivacyCard } from "./StudentPrivacyCard";
 import { diagnosticsText } from "./diagnostics";
+import { version } from "../../../package.json";
 
 type Section = "appearance" | "ai" | "data" | "transfer" | "trash" | "privacy" | "shortcuts" | "about";
 
@@ -263,7 +264,7 @@ function About() {
           <LogoMark size={64} />
           <div>
             <Wordmark className="text-2xl" />
-            <div className="text-[13px] text-muted">Version {info?.appVersion ?? "0.1.0"} · {isDesktop ? "Local database" : "Browser preview — not saved"}</div>
+            <div className="text-[13px] text-muted">Version {info?.appVersion ?? version} · {isDesktop ? "Local database" : "Browser preview — not saved"}</div>
           </div>
         </div>
         <p className="mt-4 text-[13px] leading-relaxed text-muted">

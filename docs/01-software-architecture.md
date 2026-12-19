@@ -157,7 +157,7 @@ Jobs report through `Channel`s or a `job:updated` event `{id, kind, progress 0..
 | Secrets | API keys live in the OS keychain (`keyring` v3: Windows Credential Manager, macOS Keychain, Secret Service on Linux). Keys are **write-only from the webview**. It can only read `{hasKey, last4}`. |
 | Navigation | `on_navigation` blocks any non-app URL. External links open through the opener plugin after a confirmation tooltip. |
 | Single instance | `tauri-plugin-single-instance` prevents two processes writing the same DB. |
-| Release | Devtools off; `withGlobalTauri: false`; updater (P6) uses signed artifacts. |
+| Release | Devtools off; `withGlobalTauri: false`; no auto-updater in 1.0 (ADR 0017 §1); installers built by `release.yml` into a draft release, not yet code-signed (macOS ad-hoc). |
 | Student privacy | AI policy gate (doc 06); PII excluded from packages by default; optional app lock and SQLCipher (P4 decision). |
 | Plugins (future) | Sandboxed iframe plus permission broker (doc 02 §2.10) |
 

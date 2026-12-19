@@ -320,6 +320,18 @@ Acceptance checklist: ADR 0016, end.
 
 Not in this milestone (ADR 0016): publishing to a library from EduDesk; a default or EduDesk-run library; publisher keys EduDesk vouches for (`TRUSTED_KEYS` stays empty); background refresh or update alerts; ratings or comments.
 
+### 9.3.18 Milestone 17 Version 1.0 status (2026-12-19)
+
+The user said "no updates for now" and chose "Prepare v1.0 only": M17 builds no auto-updater and publishes nothing. Done (details in `CHANGELOG.md` 1.0.0, decisions in `docs/adr/0017-v1-release.md`, guides `docs/install.md` and `docs/release.md`, notes `docs/release-notes/v1.0.0.md`):
+- **Version 1.0.0** in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`; Settings → About reads it from `package.json` in the browser preview; every built-in module reports 1.0.0 and the Milestone 0 "Interface ready" badge is removed.
+- **Installer details** in `tauri.conf.json` (publisher, copyright, licence and licence file, homepage, category, descriptions) and macOS ad-hoc signing.
+- **Migration lock**: `src-tauri/migrations/migrations.lock` and `db::tests::released_migrations_are_unchanged` (docs/03 §3.4 promised it since M1).
+- **Release workflow** `.github/workflows/release.yml`: on a `v*` tag (or by hand for a tag), checks the tag against the three version numbers and the changelog, runs the tests, builds Windows, macOS (universal) and Linux (Ubuntu 22.04) installers with tauri-action, and attaches them to a **draft** release. No secrets needed.
+- Tests: 245 Rust (plus 3 ignored), 1 new (the migration lock); 194 vitest. Clippy, `cargo fmt --check`, `tsc` and the build clean.
+- Checked on Windows: `npm run tauri:build` made `EduDesk_1.0.0_x64_en-US.msi` (32.7 MiB) and `EduDesk_1.0.0_x64-setup.exe` (22.9 MiB); the program, the setup and the MSI all carry version 1.0.0, publisher "EduDesk contributors" and the copyright, and the MSI the homepage. The built program, started on an empty test folder, showed first-run setup, created a schema v18 workspace recording `created_with_version` 1.0.0, and took its first automatic backup. Settings → About ("Version 1.0.0") and the Modules page (every module v1.0.0, no "Interface ready" badge) checked in the browser preview. The installers were not run, so this computer's own EduDesk install was left alone; the macOS and Linux builds and the release workflow itself will first run when a tag is pushed.
+
+Not in this milestone (ADR 0017): an auto-updater (the user's earlier choices, kept for later: manual checks only, GitHub Releases); code signing and notarization; running the release workflow or publishing (the user pushes the tag after merging).
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |
@@ -335,7 +347,7 @@ Not in this milestone (ADR 0016): publishing to a library from EduDesk; a defaul
 | 9 | PDF engine | Typst (embedded) for exports. Text extraction: **decided in M3**, `pdf-extract` (pure Rust, no bundled binary); pdfium stays an option for difficult PDFs (ADR 0003 §3). |
 | 10 | Grade grid component | **Decided in M9**: our own DOM grid (`role="grid"`, memoised cells subscribing to their own store entry, one selection outline and one editor, `contain: strict`), no canvas and no virtualisation at class sizes; a 40 × 60 sheet measured at 60 fps (ADR 0009 §5). Row virtualisation can be added inside the grid if much larger rosters appear. |
 | 11 | Citation rendering | **Decided in M3**: store CSL-JSON, format APA 7 / MLA 9 with EduDesk's own tested formatter; `hayagriva` or citeproc if more styles are needed (ADR 0003 §4). |
-| 12 | Code signing (Windows SmartScreen, macOS notarization) | Needed before public release; budget for certificates in P6, unsigned builds until then. |
+| 12 | Code signing (Windows SmartScreen, macOS notarization) | Still open at 1.0 (ADR 0017 §2): installers are unsigned (macOS ad-hoc signed), and docs/install.md explains the warnings. Add certificates as repository secrets for tauri-action when they exist. |
 | 13 | Scope creep from 23 modules | Strict phase gates; planned modules exist only as catalog entries and status cards until their milestone. |
 
 ### Critical Files for Implementation
