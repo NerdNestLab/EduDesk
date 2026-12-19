@@ -2,6 +2,21 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 14, Analytics & Reports and Course Packages (2026-12-18)
+
+### Added
+- **Analytics & Reports** (Insights in the sidebar; turn it on under Modules): how your courses are going, for an academic year, a term, the calendar year, the last 12 months or any dates, and the courses and sections you choose.
+- **Lesson preparation** (draft, ready, taught), **curriculum coverage** (outcomes taught by a lesson objective and assessed by a question, objectives without an outcome, lessons without objectives) and **teaching time** (class meetings and hours on the calendar beside the lessons you planned).
+- **Grades** (average, median, letters, below passing, missing marks, as in the gradebook) and **attendance** (rate, weekly rates, students under 80%), counted without naming a student and never shown while EduDesk is locked. **Materials made** per course, and a **term comparison** of courses with the same code.
+- **Saved reports**: keep a report's settings and open it again with fresh figures; deleting one has Undo. **Export** a report as PDF, Word or Excel (one sheet per table).
+- **Course Packages** (Workspace in the sidebar; turn it on under Modules): **share a course** as one `.edupkg` file with its outcomes, units, chapters and lessons, and, as you choose, library items with their files, questions and rubrics, documents and presentations, concept maps, adapted lessons, the standards it meets and the gradebook set-up (never marks). Lesson dates, status, your notes and reflections stay behind unless you tick them. Students, attendance, grades and the calendar never go in; a student name typed in the text becomes "[student]".
+- **Import a package**: every part is checked first, and you see what it holds, where it came from and what matches before anything is added. It becomes a new course in the term you choose, with its own copies of everything; library files and standards frameworks you already have are reused. Nothing already here is changed.
+- **Importing again**: EduDesk recognises a package it has seen. Add it as another course, or replace the earlier import: that course goes to the Trash (you confirm it by name, and are told if you changed it since). A list shows everything imported on this computer.
+
+### Changed
+- Database schema v16 (`0016_analytics_packages.sql`): `saved_reports`, `package_imports`. Upgrading takes a `pre_migration` backup first.
+- The Modules page lists Analytics & Reports and Course Packages as preview modules.
+
 ## Unreleased: Milestone 13, Substitute Teacher Mode and Teaching Portfolio (2026-12-18)
 
 ### Added

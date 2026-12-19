@@ -528,6 +528,15 @@ Decisions in `docs/adr/0013-substitute-portfolio.md`. Packets store no student d
 | `portfolio_entries` | `kind` (teaching / development / service / award / publication / reflection / other), `title`, `start_date`, `end_date` (not before the start), `organisation`, `hours` (0–10000), `description`, `revision`, `is_sample`, `deleted_at` (Trash) |
 | `portfolio_evidence` | `entry_id` (CASCADE), `target_kind` (course / lesson / resource / document / concept_map / assessment), `target_id`, `position`; removed by `tr_portfolio_*` triggers when the target row is deleted |
 
+## 3.3m Saved report and package import schema: `migrations/0016_analytics_packages.sql` (Milestone 14)
+
+Decisions in `docs/adr/0014-analytics-packages.md`. Analytics are counted when a report is opened, so no figure is stored; a saved report holds only its settings. A package import is remembered so that importing the same package, or another package of the same course, again is recognised. Both tables are STRICT.
+
+| Table | Key columns |
+|---|---|
+| `saved_reports` | `title`, `config_json` (period, from, to, course ids, sections; a JSON object of at most 64 KB), `created_at`, `updated_at` |
+| `package_imports` | `package_id` (the package's own id), `source_course_id` (the course it was made from, on the other computer), `title`, `file_name`, `course_id` (the course it became; SET NULL when deleted for good), `replaced_course_id` (the earlier import it sent to the Trash), `counts_json`, `imported_at` |
+
 ## 3.4 Migration strategy
 
 1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).

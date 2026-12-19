@@ -35,6 +35,8 @@ import { ConceptMapsPage } from "@/modules/concept-maps/ConceptMapsPage";
 import { DifferentiationPage } from "@/modules/differentiation/DifferentiationPage";
 import { PortfolioPage } from "@/modules/portfolio/PortfolioPage";
 import { SubstitutePage } from "@/modules/substitute/SubstitutePage";
+import { AnalyticsPage } from "@/modules/analytics/AnalyticsPage";
+import { PackagesPage } from "@/modules/packages/PackagesPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -56,6 +58,8 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   differentiation: DifferentiationPage,
   substitute: SubstitutePage,
   portfolio: PortfolioPage,
+  analytics: AnalyticsPage,
+  packages: PackagesPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };
