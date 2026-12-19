@@ -71,6 +71,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0017_plugins",
         include_str!("../migrations/0017_plugins.sql"),
     ),
+    (
+        "0018_community",
+        include_str!("../migrations/0018_community.sql"),
+    ),
 ];
 
 /// The first `n` migrations, for tests that start from an older schema.

@@ -199,7 +199,7 @@ export interface ModuleContext<TConfig = unknown> {
 | 19 | `concept-maps` | Concept Map Builder | optional | 5 | — | courses, ai-assistant |
 | 20 | `substitute-mode` | Substitute Teacher Mode | optional | 5 | courses, lesson-planner | students, documents, calendar |
 | 21 | `course-packages` | Portable Course Packages | optional | 6 | courses | all content modules |
-| 22 | `community` | Community Library | future | 6+ | course-packages | — |
+| 22 | `community` | Community Library (opt-in; libraries added by address, none shipped; signed indexes; download only; ADR 0016) | optional | 6 | course-packages | plugins |
 | 23 | `settings` | Settings & Module Manager | core | 1 | — | — |
 
 Sidebar groups:

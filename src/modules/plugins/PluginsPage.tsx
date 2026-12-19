@@ -261,7 +261,8 @@ function PermissionList({ asked, granted, onChange, fresh = [] }: { asked: strin
   );
 }
 
-function InstallDialog({ preview: p, onClose, onInstalled }: { preview: PluginPreview; onClose: () => void; onInstalled: () => Promise<void> }) {
+/** What a checked plugin is and asks for; also used by the Community Library. */
+export function InstallDialog({ preview: p, onClose, onInstalled }: { preview: PluginPreview; onClose: () => void; onInstalled: () => Promise<void> }) {
   const [granted, setGranted] = useState<string[]>(() => defaultGrant(p));
   const [busy, setBusy] = useState(false);
   const trust = trustInfo(p.trust, p.publisher);

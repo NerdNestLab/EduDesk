@@ -51,6 +51,7 @@ calamine = "0.40.0"
 getrandom = "0.3"
 ed25519-dalek = "2"
 base64 = "0.22"
+url = "2"
 
 [features]
 # Opt-in live smoke tests against real providers (keys from the environment); never in CI.

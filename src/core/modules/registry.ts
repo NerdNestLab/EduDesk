@@ -219,10 +219,16 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "community", name: "Community Library", shortName: "Community", icon: "Globe", version: "0.1.0",
-    description: "Optional future exchange of lesson plans and resources between teachers.",
-    category: "future", group: "workspace", phase: 6, status: "planned", dependencies: ["packages"],
-    permissions: ["network"], dataOwned: [], enabledByDefault: false,
-    capabilities: ["Built on portable packages", "Entirely optional — never required"],
+    description: "Browse course packages and plugins from libraries your school or colleagues host, and bring them in.",
+    category: "optional", group: "workspace", phase: 6, status: "preview", dependencies: ["packages"],
+    permissions: ["db", "files", "network"], dataOwned: ["community_libraries", "community_downloads"], enabledByDefault: false,
+    capabilities: [
+      "Add a library by its address; EduDesk comes with none",
+      "Every library is signed: its key is shown when you add it and checked on every refresh",
+      "Downloads must match the library's signed size and checksum",
+      "Packages and plugins get the same checks and preview as a file you open yourself",
+      "Goes online only when you add, refresh or download; sends nothing about you",
+    ],
   },
   {
     id: "plugins", name: "Plugins", icon: "Puzzle", version: "0.1.0",
