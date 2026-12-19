@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Word count</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Word count</h1>
+      <label>Course <select id="course"></select></label>
+    </header>
+    <p id="message" class="muted"></p>
+    <table id="lessons" hidden>
+      <thead><tr><th>Lesson</th><th>Unit</th><th>Status</th><th class="num">Words</th><th class="num">Reading</th></tr></thead>
+      <tbody></tbody>
+      <tfoot><tr><td colspan="3">All lessons</td><td class="num" id="total-words"></td><td class="num" id="total-minutes"></td></tr></tfoot>
+    </table>
+    <section id="write" hidden>
+      <button id="add-review" type="button">Add a review lesson</button>
+      <span class="muted">Adds a draft lesson to the first unit. Your other lessons are not changed.</span>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

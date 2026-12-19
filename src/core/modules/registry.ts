@@ -225,6 +225,19 @@ export const MODULES: ModuleManifest[] = [
     capabilities: ["Built on portable packages", "Entirely optional — never required"],
   },
   {
+    id: "plugins", name: "Plugins", icon: "Puzzle", version: "0.1.0",
+    description: "Add tools made by others. Each runs sealed off, with no internet, and sees only what you allow.",
+    category: "optional", group: "workspace", phase: 6, status: "preview", dependencies: [],
+    permissions: ["db", "files"], dataOwned: ["plugins", "plugin_kv", "plugin_audit"], enabledByDefault: false,
+    capabilities: [
+      "Install .edplugin files; see what each asks for before anything is added",
+      "Each plugin runs in a sandboxed frame: no internet, no access to the rest of EduDesk",
+      "Permissions you can withdraw at any time; never students, grades or attendance",
+      "An activity log of every request, limits on how often, and a switch that turns all plugins off",
+      "Signed plugins; unsigned ones only in Developer mode",
+    ],
+  },
+  {
     id: "module-manager", name: "Module Manager", shortName: "Modules", icon: "Blocks", version: "0.1.0",
     description: "Enable, disable and arrange the modules in your workspace.",
     category: "core", group: "system", phase: 1, status: "preview", dependencies: [],

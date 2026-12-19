@@ -37,6 +37,7 @@ import { PortfolioPage } from "@/modules/portfolio/PortfolioPage";
 import { SubstitutePage } from "@/modules/substitute/SubstitutePage";
 import { AnalyticsPage } from "@/modules/analytics/AnalyticsPage";
 import { PackagesPage } from "@/modules/packages/PackagesPage";
+import { PluginsPage } from "@/modules/plugins/PluginsPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
@@ -60,6 +61,7 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   portfolio: PortfolioPage,
   analytics: AnalyticsPage,
   packages: PackagesPage,
+  plugins: PluginsPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };

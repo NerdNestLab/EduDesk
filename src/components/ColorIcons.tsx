@@ -263,6 +263,14 @@ export const COLOR_ICONS = {
     </Svg>
   ),
 
+  Puzzle: (p: P) => (
+    <Svg {...p}>
+      <path d="M3 9.5A1.5 1.5 0 0 1 4.5 8H8a2.5 2.5 0 1 1 5 0h3.5A1.5 1.5 0 0 1 18 9.5V13a2.5 2.5 0 1 1 0 5v1.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 19.5z" fill={C.purple} />
+      <path d="M3 14.5h4.2a2.3 2.3 0 1 0 0-1H3z" fill={C.lilac} />
+      <circle cx="10.5" cy="5.5" r="1" fill={C.lilac} />
+    </Svg>
+  ),
+
   Blocks: (p: P) => (
     <Svg {...p}>
       <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" fill={C.blue} />

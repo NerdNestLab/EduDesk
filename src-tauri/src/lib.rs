@@ -17,6 +17,7 @@ mod library;
 mod models;
 mod packages;
 mod planning;
+mod plugins;
 mod portfolio;
 mod repo;
 mod search;
@@ -26,6 +27,12 @@ mod substitute;
 mod trash;
 mod workspace;
 mod xlsx;
+
+/// Packing and signing plugins, for the `edplugin` example (plugin authors). Not part of the app.
+#[doc(hidden)]
+pub mod plugin_tool {
+    pub use crate::plugins::tool::*;
+}
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -198,7 +205,7 @@ fn on_exit(st: &AppState) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     install_panic_logger();
-    let app = tauri::Builder::default()
+    let app = plugins::serve::register(tauri::Builder::default())
         // Must be first: a second launch focuses the running window instead of opening the database twice.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -233,8 +240,10 @@ pub fn run() {
             start_backup_scheduler(st.clone());
             commands::start_text_indexer(app.handle().clone(), st.clone());
             export::warm_up();
+            plugins::tidy_dir(&st.paths.data_dir);
             app.manage(st);
             app.manage(ai::commands::Runs::default());
+            app.manage(plugins::broker::Limiter::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -389,6 +398,16 @@ pub fn run() {
             packages::commands::packages_inspect,
             packages::commands::packages_import,
             packages::commands::packages_history,
+            plugins::commands::plugins_list,
+            plugins::commands::plugins_inspect,
+            plugins::commands::plugins_install,
+            plugins::commands::plugins_set_enabled,
+            plugins::commands::plugins_set_granted,
+            plugins::commands::plugins_remove,
+            plugins::commands::plugins_settings_save,
+            plugins::commands::plugins_audit,
+            plugins::commands::plugins_call,
+            plugins::commands::plugins_frame_stopped,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,

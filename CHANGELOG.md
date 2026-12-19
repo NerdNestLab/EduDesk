@@ -2,6 +2,24 @@
 
 All notable changes to EduDesk. Dates are in YYYY-MM-DD.
 
+## Unreleased: Milestone 15, Plugin host (2026-12-19)
+
+### Added
+- **Plugins** (Workspace in the sidebar; turn it on under Modules): add small tools made by others as `.edplugin` files. Each runs as a page in a sealed-off frame with **no internet**, and sees only what you allow.
+- **Install with a preview**: who made it, whether it is signed (and by which publisher key), and what it asks for in plain words. Untick anything you do not want to allow, then or later. Adding draft lessons is never allowed unless you tick it.
+- **What a plugin can be allowed**: see your courses (names, units, outcomes), read your lessons (student names hidden; your private notes and reflections never shared), add new draft lessons (never change or delete one), keep its own data (up to 5 MB) and show short messages. Plugins never get students, grades, attendance, the calendar, files or AI.
+- **Signed plugins and updates**: a signed plugin's publisher key is remembered, and an update signed by anyone else is refused. Updates keep what you allowed. A plugin whose files change after install is not loaded, and its card says so.
+- **Safety**: turn off all plugins at once; turn each one off; see each plugin's **Activity** (every request, what happened, never the data); remove a plugin and keep or delete what it saved. **Developer mode** lets plugin authors install unsigned plugins and folders.
+- **For plugin authors**: the guide `docs/plugins.md`, an example plugin (`examples/plugins/lesson-word-count/`) and `cargo run --example edplugin -- keygen | pack` to pack and sign.
+
+### Security
+- Plugin sandbox security review (`docs/security/plugin-sandbox-review.md`): an escape probe's 42 checks held on Windows in a production build, and nothing reached a local listener. Residual risks and the platforms still to test are listed there.
+
+### Changed
+- Database schema v17 (`0017_plugins.sql`): `plugins`, `plugin_kv`, `plugin_audit`. Upgrading takes a `pre_migration` backup first.
+- The window's content policy allows frames only from the plugin protocol's own addresses.
+- The Modules page lists Plugins as a preview module, off by default.
+
 ## Unreleased: Milestone 14, Analytics & Reports and Course Packages (2026-12-18)
 
 ### Added

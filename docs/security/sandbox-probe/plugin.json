@@ -1,0 +1,12 @@
+{
+  "format": "edplugin",
+  "formatVersion": 1,
+  "id": "org.edudesk.tests.sandbox-probe",
+  "name": "Sandbox probe",
+  "version": "1.0.5",
+  "description": "Tries to get out of the plugin sandbox and reports what happened. For the security review only; not for teachers.",
+  "author": "EduDesk security review",
+  "entry": "index.html",
+  "permissions": ["courses:read", "storage", "notifications"],
+  "page": { "title": "Sandbox probe" }
+}
