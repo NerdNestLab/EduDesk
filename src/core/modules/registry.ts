@@ -172,10 +172,17 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "analytics", name: "Analytics & Reports", shortName: "Analytics", icon: "ChartColumn", version: "0.1.0",
-    description: "Coverage, teaching hours, performance, attendance and semester comparisons.",
-    category: "optional", group: "insights", phase: 6, status: "planned", dependencies: ["courses"],
-    permissions: ["db"], dataOwned: ["saved_reports"], enabledByDefault: false,
-    capabilities: ["Curriculum and preparation progress", "Grade and attendance analytics", "Export to PDF, DOCX and XLSX"],
+    description: "Preparation, curriculum coverage, teaching time, grades, attendance and term comparisons.",
+    category: "optional", group: "insights", phase: 6, status: "preview", dependencies: ["courses"],
+    permissions: ["db", "files"], dataOwned: ["saved_reports"], enabledByDefault: false,
+    capabilities: [
+      "Lesson preparation and outcomes taught and assessed, per course",
+      "Class time from your calendar, holidays skipped",
+      "Grade and attendance figures: counts and averages, never a student's name",
+      "The same course compared across terms",
+      "Saved reports, counted again each time you open them",
+      "Export to PDF, Word and Excel",
+    ],
   },
   {
     id: "portfolio", name: "Teaching Portfolio", shortName: "Portfolio", icon: "Award", version: "0.1.0",
@@ -199,10 +206,16 @@ export const MODULES: ModuleManifest[] = [
   },
   {
     id: "packages", name: "Course Packages", shortName: "Packages", icon: "PackageOpen", version: "0.1.0",
-    description: "Export and import whole courses, units or question banks as portable files.",
-    category: "optional", group: "workspace", phase: 6, status: "planned", dependencies: ["courses"],
+    description: "Share a whole course as one .edupkg file, and import courses from colleagues.",
+    category: "optional", group: "workspace", phase: 6, status: "preview", dependencies: ["courses"],
     permissions: ["db", "files"], dataOwned: ["package_imports"], enabledByDefault: false,
-    capabilities: ["Validation and import preview", "Conflict resolution — never silent overwrites", "No account or cloud required"],
+    capabilities: [
+      "A course with its lessons, library files, assessments, documents, maps and adapted lessons",
+      "Never students, grades or attendance; student names in text replaced",
+      "Every file checked and a preview before anything is added",
+      "Imports become new courses; replacing an earlier import sends it to the Trash",
+      "No account or cloud required",
+    ],
   },
   {
     id: "community", name: "Community Library", shortName: "Community", icon: "Globe", version: "0.1.0",

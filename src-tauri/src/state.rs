@@ -31,6 +31,8 @@ pub struct AppState {
     pub exported: Mutex<Vec<std::path::PathBuf>>,
     /// The backup archive last checked in the restore dialog: the only one that may be restored.
     pub inspected_archive: Mutex<Option<std::path::PathBuf>>,
+    /// The course package checked by `packages_inspect`, imported by `packages_import`.
+    pub inspected_package: Mutex<Option<std::path::PathBuf>>,
     /// Student records are refused while this is set (privacy lock, see students/lock.rs).
     pub locked: AtomicBool,
     /// Wrong passphrases in a row, to slow down guessing.
@@ -57,6 +59,7 @@ impl AppState {
             indexing: AtomicBool::new(false),
             exported: Mutex::new(Vec::new()),
             inspected_archive: Mutex::new(None),
+            inspected_package: Mutex::new(None),
             locked: AtomicBool::new(false),
             unlock_failures: std::sync::atomic::AtomicU32::new(0),
         }

@@ -63,6 +63,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0015_substitute_portfolio",
         include_str!("../migrations/0015_substitute_portfolio.sql"),
     ),
+    (
+        "0016_analytics_packages",
+        include_str!("../migrations/0016_analytics_packages.sql"),
+    ),
 ];
 
 /// The first `n` migrations, for tests that start from an older schema.

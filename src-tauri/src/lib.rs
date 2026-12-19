@@ -1,4 +1,5 @@
 mod ai;
+mod analytics;
 mod archive;
 mod assessments;
 mod backup;
@@ -14,6 +15,7 @@ mod extract;
 mod gradebook;
 mod library;
 mod models;
+mod packages;
 mod planning;
 mod portfolio;
 mod repo;
@@ -377,6 +379,16 @@ pub fn run() {
             portfolio::commands::portfolio_entry_save,
             portfolio::commands::portfolio_add_samples,
             portfolio::commands::portfolio_teaching_record,
+            analytics::commands::analytics_course_stats,
+            analytics::commands::analytics_reports_list,
+            analytics::commands::analytics_report_save,
+            analytics::commands::analytics_report_delete,
+            analytics::commands::analytics_export_xlsx,
+            packages::commands::packages_summary,
+            packages::commands::packages_export,
+            packages::commands::packages_inspect,
+            packages::commands::packages_import,
+            packages::commands::packages_history,
             documents::commands::documents_list,
             documents::commands::document_get,
             documents::commands::document_create,

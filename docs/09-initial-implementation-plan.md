@@ -278,6 +278,20 @@ Acceptance checklist: ADR 0013, end. Not checked by hand: support notes in a pri
 
 Not in this milestone (ADR 0013): e-mailing or sharing packets online; student photos and seating plans; a substitute's own login; AI-written instructions or statements; CV import; portfolio templates beyond the shared export; evidence from gradebook results.
 
+### 9.3.15 Milestone 14 Analytics & Reports and Course Packages status (2026-12-18)
+
+Done (details in `CHANGELOG.md`, decisions in `docs/adr/0014-analytics-packages.md`; ADR 0014 §1 splits P6 into M14 analytics and packages, M15 plugin host, M16 community library, M17 auto-updater and v1.0):
+- **Migration 0016** (`0016_analytics_packages.sql`): saved reports and package imports. Tested on a fresh copy of the real workspace, still at v3: upgraded v3 → v16 in one start.
+- **Rust** `src-tauri/src/analytics/` (5 commands: course figures for a period — grades through the gradebook's own rules, attendance, enrolment and material counts, numbers only and no student figures while locked; saved reports; Excel export) and `src-tauri/src/packages/` (5 commands: summary, export, inspect as a rolled-back dry run, import in one transaction with new ids, history). Package entries are read like backup archives (listed entries only, size caps, checksums), and every link must point inside the package.
+- **Frontend**: `src/core/analytics/` (preparation, coverage, teaching time from calendar occurrences, term comparisons, the report document and sheets; typed commands with an in-memory preview), `src/core/packages/` (options, warnings, import choices), `src/modules/analytics/` (controls, figures, charts, tables, saved reports, export) and `src/modules/packages/` (share a course; import with preview, choices and replace confirmation; history).
+- Tests: 218 Rust (plus 3 ignored), 11 new: figures for a period, the lock, saved reports; a package with no student data; import on a fresh computer with new ids and remapped links; import beside the original reusing library files and standards; replace sends the earlier course to the Trash; broken, foreign and tampered packages refused; Excel sheet names. 182 vitest (12 new: preparation, coverage, teaching time, comparisons, the report document and sheets, saved settings; package options, warnings and choices). Clippy, `tsc` and the build clean (the existing large-chunk notice aside).
+- Checked in the browser preview: both modules on; figures, charts and tables; course and section filters; a report saved, deleted and restored with Undo; the package panel's counts. In the desktop app on a copy of the real workspace (with invented marks and registers added to the copy): migration v3 → v16; grades and attendance matched the hand count (average 65%, median 75%, attendance 66.7%, two students under 80%); the report exported as PDF and Excel and read back; BIO 201 exported as a package with its gradebook set-up (searched: no student data); imported beside the original; imported again replacing the first import, which went to the Trash; foreign keys and integrity checked.
+- Found and fixed during the checks: course names in printed report tables wrapped a word per line (the first column now gets more room); the "imported before" warning showed the UTC date instead of the local one; the attendance note's division sign did not print and is now "/".
+
+Acceptance checklist: ADR 0014, end. Not checked by hand: Word export of a report (it uses the same document as PDF through the shared export); restoring a replaced course from the Trash (Rust tests and the existing Trash cover it); a package made on another computer (the Rust test imports into a fresh database).
+
+Not in this milestone (ADR 0014): charts of single students; AI commentary on figures; scheduled or e-mailed reports; several courses in one package; signed packages; online exchange (M16); updating an earlier import in place.
+
 ## 9.4 Risks and open decisions
 
 | # | Item | Recommendation / mitigation |

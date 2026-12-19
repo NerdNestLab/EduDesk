@@ -77,12 +77,12 @@ pub struct ArchiveInfo {
     pub total_bytes: u64,
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Copy `r` into `w` (if any), hashing it, and refuse more than `limit` bytes.
-fn copy_hashed(
+pub(crate) fn copy_hashed(
     r: &mut impl Read,
     mut w: Option<&mut dyn Write>,
     limit: u64,
@@ -109,12 +109,12 @@ fn copy_hashed(
     Ok((total, hex(&h.finalize())))
 }
 
-fn hash_file(path: &Path) -> AppResult<(u64, String)> {
+pub(crate) fn hash_file(path: &Path) -> AppResult<(u64, String)> {
     copy_hashed(&mut fs::File::open(path)?, None, u64::MAX)
 }
 
 /// `files/ab/<64 hex>[.ext]` → (sha, ext); anything else is not a library file entry.
-fn parse_file_entry(path: &str) -> Option<(String, String)> {
+pub(crate) fn parse_file_entry(path: &str) -> Option<(String, String)> {
     let rest = path.strip_prefix("files/")?;
     let (dir, name) = rest.split_once('/')?;
     let (sha, ext) = name.split_once('.').unwrap_or((name, ""));
@@ -132,7 +132,7 @@ fn parse_file_entry(path: &str) -> Option<(String, String)> {
     ok.then(|| (sha.to_string(), ext.to_string()))
 }
 
-fn temp_path(near: &Path, tag: &str) -> PathBuf {
+pub(crate) fn temp_path(near: &Path, tag: &str) -> PathBuf {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
     near.with_file_name(format!(".{tag}-{stamp}.tmp"))
 }
@@ -327,7 +327,7 @@ fn info_of(path: &Path, m: &Manifest) -> ArchiveInfo {
 }
 
 /// Read one entry fully, checking its size and checksum against the manifest.
-fn verify_entry<R: Read + Seek>(
+pub(crate) fn verify_entry<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     e: &Entry,
     out: Option<&mut dyn Write>,
