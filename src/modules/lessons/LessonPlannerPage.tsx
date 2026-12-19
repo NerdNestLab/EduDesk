@@ -3,7 +3,7 @@ import clsx from "clsx";
 import {
   BadgeCheck,
   BookOpen, ClipboardCheck, Copy, FileDown, FileText, Lightbulb, MessageSquareQuote, NotebookPen, Package, Plus,
-  Redo2, Search, Sparkles, Star, Target, Trash2, Undo2, Users, Presentation, House,
+  Redo2, Search, SlidersHorizontal, Sparkles, Star, Target, Trash2, Undo2, Users, Presentation, House,
 } from "lucide-react";
 import { moveToTrash } from "@/core/data/trash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -195,6 +195,7 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
   const [exporting, setExporting] = useState(false);
   const reviewerOn = useUI((s) => s.enabledModules.includes("quality-reviewer"));
   const documentsOn = useUI((s) => s.enabledModules.includes("documents"));
+  const differentiationOn = useUI((s) => s.enabledModules.includes("differentiation"));
   const [making, setMaking] = useState<"presentation" | "handout" | null>(null);
   // Where the cursor was last in the lesson text: citations are inserted there.
   const caret = useRef<{ key: keyof LessonSections; start: number; end: number }>({ key: "content", start: -1, end: -1 });
@@ -239,9 +240,10 @@ function LessonEditor({ lessonId }: { lessonId: string }) {
           { id: "handout", label: "Create handout", icon: FileText, onClick: () => setMaking("handout") },
         ] : []),
         ...(reviewerOn ? [{ id: "review", label: "Review this lesson", icon: BadgeCheck, onClick: () => navigate("quality-reviewer", { lessonId }) }] : []),
+        ...(differentiationOn ? [{ id: "adapt", label: "Adaptations for other levels", icon: SlidersHorizontal, onClick: () => navigate("differentiation", { lessonId }) }] : []),
       ] : [],
     },
-    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo, reviewerOn, documentsOn],
+    [lesson?.title, course?.code, history.canUndo, history.canRedo, fav, history.undo, history.redo, reviewerOn, documentsOn, differentiationOn],
   );
 
   // Ctrl+Z / Ctrl+Y outside text fields (text fields keep their native undo).

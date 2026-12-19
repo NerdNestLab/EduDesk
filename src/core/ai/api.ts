@@ -86,8 +86,10 @@ export interface AiRequest {
   analysis?: AnalysisSpec | null;
 }
 
-export type AnalysisKind = "paper" | "textbook" | "review" | "questions" | "rubric";
+export type AnalysisKind = "paper" | "textbook" | "review" | "questions" | "rubric" | "differentiate";
 export type PaperMode = "lesson" | "journal_club" | "case_study";
+/** Differentiate drafts: who the adaptation is for. */
+export type AdaptMode = "support" | "extension" | "language" | "custom";
 
 export interface AnalysisSpec {
   kind: AnalysisKind;
@@ -97,7 +99,8 @@ export interface AnalysisSpec {
   /** Physical pages (the file's own numbering), inclusive. */
   fromPage?: number | null;
   toPage?: number | null;
-  mode?: PaperMode | null;
+  /** Paper: the output; differentiate: the level. */
+  mode?: PaperMode | AdaptMode | null;
   /** Rubric drafts: the assessment the rubric is for. */
   assessmentId?: string | null;
 }
@@ -197,7 +200,7 @@ export interface Analysis<C = unknown> {
   lessonId: string | null;
   courseId: string | null;
   title: string;
-  mode: PaperMode | null;
+  mode: PaperMode | AdaptMode | null;
   source: SourceUsed | null;
   content: C;
   status: "ready" | "applied" | "discarded";

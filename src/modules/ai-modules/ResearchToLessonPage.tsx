@@ -166,7 +166,7 @@ function PaperView({ analysis, courseId: initialCourse, onChanged, onDiscarded }
 
   const create = () => {
     if (!courseId || !analysis.resourceId || !src) return;
-    const draft = paperLesson(r, sel, { resourceId: analysis.resourceId, locator: src.label, mode: analysis.mode, parts });
+    const draft = paperLesson(r, sel, { resourceId: analysis.resourceId, locator: src.label, mode: analysis.mode as PaperMode | null, parts });
     const lesson = createLesson({ courseId, title: draft.title, unitId: unitId || null });
     updateLesson(lesson.id, {
       objectives: draft.objectives,

@@ -105,11 +105,15 @@ fn spec(kind: &str) -> AnalysisSpec {
             "textbook" => Some("book".into()),
             _ => None,
         },
-        lesson_id: (kind == "review" || kind == "questions").then(|| "l1".into()),
+        lesson_id: matches!(kind, "review" | "questions" | "differentiate").then(|| "l1".into()),
         course_id: Some("c1".into()),
         from_page: None,
         to_page: None,
-        mode: (kind == "paper").then(|| "lesson".into()),
+        mode: match kind {
+            "paper" => Some("lesson".into()),
+            "differentiate" => Some("support".into()),
+            _ => None,
+        },
         assessment_id: None,
     }
 }
@@ -213,6 +217,67 @@ fn drafted_rubric_levels_run_from_best_and_missing_cells_are_flagged() {
     assert_eq!(r.criteria[2].descriptors[1], "");
     assert_eq!(r.problems.len(), 1);
     assert_eq!(a.unverified, 1);
+}
+
+// ── Milestone 12: an adapted lesson ──
+
+#[test]
+fn differentiated_draft_is_checked_against_the_lesson() {
+    let mut conn = test_db();
+    seed(&mut conn);
+    let payload = run::preview(&conn, &req("differentiate")).unwrap().unwrap();
+    let sent = serde_json::to_string(&payload.request).unwrap();
+    assert!(sent.contains("Output format: EduDesk analysis (differentiate)"));
+    assert!(sent.contains("MORE SUPPORT"));
+    assert!(sent.contains("Osmosis"));
+    assert!(!sent.contains("Tom Chen"));
+    let (events, conn) = run(conn, req("differentiate"));
+    let a = store_get(&conn, &analysis_id(&events));
+    assert_eq!(a.kind, "differentiate");
+    assert_eq!(a.lesson_id.as_deref(), Some("l1"));
+    assert_eq!(a.mode.as_deref(), Some("support"));
+    let r: super::differentiate::DifferentiateResult = serde_json::from_value(a.content).unwrap();
+    // The first lesson objective is matched; the invented source is not.
+    assert_eq!(r.objectives[0].based_on_id.as_deref(), Some("o1"));
+    assert_eq!(r.objectives[0].bloom, "understand");
+    assert_eq!(r.objectives[1].based_on_id, None);
+    // "other" becomes an activity; minutes given as text are read.
+    let kinds: Vec<&str> = r.timeline.iter().map(|s| s.kind.as_str()).collect();
+    assert_eq!(kinds, ["intro", "activity", "assessment"]);
+    assert_eq!(r.timeline[2].minutes, 10);
+    assert_eq!(r.lesson_minutes, 50);
+    assert!(!r.sections.contains_key("reflection"));
+    assert_eq!(r.sections.len(), 2);
+    assert_eq!(
+        r.strategies,
+        [
+            "Word bank with pictures",
+            "Sentence starters",
+            "Worked example first"
+        ]
+    );
+    // The invented source, the second lesson objective left out, and 60 minutes for a 50-minute lesson.
+    assert_eq!(r.problems.len(), 3, "{:?}", r.problems);
+    assert!(r.problems[0].contains("does not have"));
+    assert!(r.problems[1].contains("no adapted version"));
+    assert!(r.problems[2].contains("60 minutes"));
+    assert_eq!(a.unverified, 3);
+}
+
+#[test]
+fn differentiated_draft_needs_a_level_and_a_lesson() {
+    let mut conn = test_db();
+    seed(&mut conn);
+    let mut bad = req("differentiate");
+    bad.analysis.as_mut().unwrap().mode = Some("advanced".into());
+    assert!(
+        matches!(run::preview(&conn, &bad).unwrap(), Err(AiError::BadRequest(m)) if m.contains("who the adaptation"))
+    );
+    let mut no_lesson = req("differentiate");
+    no_lesson.analysis.as_mut().unwrap().lesson_id = None;
+    assert!(
+        matches!(run::preview(&conn, &no_lesson).unwrap(), Err(AiError::BadRequest(m)) if m.contains("Choose a lesson"))
+    );
 }
 
 fn store_get(conn: &Connection, id: &str) -> analysis::Analysis {

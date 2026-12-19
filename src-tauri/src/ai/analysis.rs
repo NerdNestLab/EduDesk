@@ -38,7 +38,8 @@ pub struct AnalysisSpec {
     pub from_page: Option<u32>,
     #[serde(default)]
     pub to_page: Option<u32>,
-    /// Paper: `lesson`, `journal_club` or `case_study`.
+    /// Paper: `lesson`, `journal_club` or `case_study`. Differentiate: the level
+    /// (`support`, `extension`, `language` or `custom`).
     #[serde(default)]
     pub mode: Option<String>,
     /// Rubric: the assessment it is for.
@@ -53,6 +54,7 @@ pub fn task_for(kind: &str) -> Option<&'static str> {
         "review" => Some("lesson.review"),
         "questions" => Some("questions.generate"),
         "rubric" => Some("rubric.generate"),
+        "differentiate" => Some("differentiate"),
         _ => None,
     }
 }
@@ -197,6 +199,17 @@ pub fn fragments(
             "This analysis does not belong to that task.".into(),
         )));
     }
+    if spec.kind == "differentiate" {
+        return Ok(if spec.lesson_id.is_none() {
+            Err(AiError::BadRequest("Choose a lesson to adapt.".into()))
+        } else if !super::differentiate::valid_level(spec.mode.as_deref()) {
+            Err(AiError::BadRequest(
+                "Choose who the adaptation is for.".into(),
+            ))
+        } else {
+            Ok(Vec::new())
+        });
+    }
     if spec.kind == "review" {
         return Ok(if spec.lesson_id.is_some() {
             Ok(Vec::new())
@@ -318,6 +331,9 @@ pub fn instructions(spec: &AnalysisSpec) -> String {
              Give one check per area and one entry per objective of the lesson."
         ),
         "questions" | "rubric" => drafts::instructions(spec, JSON_RULES),
+        "differentiate" => {
+            super::differentiate::instructions(spec.mode.as_deref().unwrap_or(""), JSON_RULES)
+        }
         _ => String::new(),
     }
 }
@@ -678,6 +694,31 @@ pub fn finish(
             };
             (serde_json::to_value(r)?, title, None)
         }
+        "differentiate" => {
+            let lesson_id = spec.lesson_id.as_deref().unwrap_or("");
+            let r = match serde_json::from_value::<super::differentiate::DifferentiateResult>(value)
+            {
+                Ok(r) => super::differentiate::check(conn, lesson_id, r)?,
+                Err(_) => return Ok(Err(bad())),
+            };
+            if r.objectives.is_empty() && r.timeline.is_empty() && r.sections.is_empty() {
+                return Ok(Err(bad()));
+            }
+            let lesson: String = conn
+                .query_row(
+                    "SELECT title FROM curriculum_nodes WHERE id = ?1",
+                    [lesson_id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .unwrap_or_default();
+            let title = if r.title.is_empty() {
+                lesson
+            } else {
+                format!("{} ({lesson})", r.title)
+            };
+            (serde_json::to_value(r)?, title, None)
+        }
         _ => {
             return Ok(Err(AiError::BadRequest("Unknown kind of analysis.".into())));
         }
@@ -752,6 +793,11 @@ fn unverified(kind: &str, content: &serde_json::Value) -> u32 {
         "rubric" => serde_json::from_value::<drafts::RubricResult>(content.clone())
             .map(|r| r.problems.len() as u32)
             .unwrap_or(0),
+        "differentiate" => {
+            serde_json::from_value::<super::differentiate::DifferentiateResult>(content.clone())
+                .map(|r| r.problems.len() as u32)
+                .unwrap_or(0)
+        }
         _ => 0,
     }
 }
