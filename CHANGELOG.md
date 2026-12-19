@@ -13,6 +13,7 @@ The first release meant for teachers to install. It contains everything in the m
 ### Changed
 - Version 1.0.0. Settings → About and every built-in module on the Modules page show it; the Milestone 0 "Interface ready" badge is gone, since every module is built.
 - Installer details: publisher, copyright, licence, homepage, category and descriptions. The macOS app is ad-hoc signed so it starts on Apple silicon.
+- **macOS 13.3 (Ventura) or later** is now required and declared in the app, so macOS refuses to open EduDesk on older versions instead of showing broken screens (ADR 0017 §5).
 - Released database migrations are now locked: `src-tauri/migrations/migrations.lock` holds each one's SHA-256, and a test fails if one changes.
 
 ### Not in 1.0

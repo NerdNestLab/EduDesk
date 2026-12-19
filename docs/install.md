@@ -5,7 +5,7 @@ EduDesk is free and open source (MIT). Download it from the project's [Releases 
 | Computer | File |
 | --- | --- |
 | Windows 10 or 11 | `EduDesk_<version>_x64-setup.exe` (recommended) or `EduDesk_<version>_x64_en-US.msi` (for schools that deploy MSI packages) |
-| Mac (Apple silicon or Intel) | `EduDesk_<version>_universal.dmg` |
+| Mac (Apple silicon or Intel), **macOS 13.3 Ventura or later** | `EduDesk_<version>_universal.dmg` |
 | Linux | `.deb` (Ubuntu, Debian, Mint), `.rpm` (Fedora, openSUSE) or `.AppImage` (most others) |
 
 ## Before you open it: the warnings
@@ -15,6 +15,8 @@ EduDesk's installers are **not code-signed yet** (ADR 0017 §2). Your computer w
 **Windows.** SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**. Some school computers do not allow this; ask your IT team, and point them to this page.
 
 **Mac.** Open the `.dmg` and drag EduDesk to Applications. The first time you open it, macOS says it cannot check the app for malicious software. Choose **Done**, then open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to EduDesk. You only do this once.
+
+**Older Macs.** EduDesk needs macOS 13.3 or later: its screens use web features that arrived with Safari 16.4, and EduDesk draws its window with the Mac's own Safari engine. On an older Mac, macOS will refuse to open it and say which version it needs. Macs from about 2017–2018 on can update to it with Software Update (in System Preferences on older macOS).
 
 **Linux.** No warning. For the AppImage, make it executable first (`chmod +x EduDesk_*.AppImage`).
 

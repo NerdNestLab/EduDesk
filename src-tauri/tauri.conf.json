@@ -50,7 +50,8 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "minimumSystemVersion": "13.3"
     },
     "android": {
       "debugApplicationIdSuffix": ".debug"
