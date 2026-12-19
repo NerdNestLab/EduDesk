@@ -558,8 +558,8 @@ Decisions in `docs/adr/0016-community-library.md`. EduDesk ships with no library
 
 ## 3.4 Migration strategy
 
-1. Files live in `src-tauri/crates/core/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into a `rusqlite_migration::Migrations` list. Data migrations use `M::up_with_hook` (Rust code).
-2. **Forward-only.** Released migrations are immutable. `migrations.lock` (sha256 per file) is checked by a `cargo test` in CI.
+1. Files live in `src-tauri/migrations/NNNN_snake_name.sql`, embedded with `include_str!` into the `MIGRATIONS` list in `src-tauri/src/db.rs`, which applies them in order by `user_version` (EduDesk's own small runner; the planned `rusqlite_migration` was not needed).
+2. **Forward-only.** Released migrations are immutable. `src-tauri/migrations/migrations.lock` (SHA-256 per file) is checked by `db::tests::released_migrations_are_unchanged` in CI.
 3. Startup sequence: open → read `user_version`.
    - If the DB is newer than the app knows, open **read-only** with the banner "Created by a newer EduDesk".
    - If it is older, **run a pre-migration backup** (`VACUUM INTO backups/…_pre_migration_v{N}.db`), then migrate in one transaction, then `PRAGMA foreign_key_check` and `quick_check`, then reindex search if flagged.

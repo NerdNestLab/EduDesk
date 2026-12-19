@@ -1,5 +1,7 @@
 # 04 Project Structure
 
+> Written before the code, in Milestone 0. File paths here are from the original design; the code's actual layout is in the README (Project layout) and docs/09 (Key files).
+
 ```
 EduDesk/
 ├─ .github/workflows/ ci.yml  release.yml
