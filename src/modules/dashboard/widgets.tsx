@@ -2,15 +2,20 @@ import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import {
   ArrowRight, CalendarCheck2, CheckCircle2, Circle, ClipboardList, Coffee, FileSpreadsheet, FileText, FileType2, MapPin,
-  NotebookPen, PieChart as PieIcon, Presentation, Search, Sparkles, StickyNote, Target, Timer, Zap, FolderPlus, BookCopy,
+  NotebookPen, Palmtree, PieChart as PieIcon, Presentation, Search, Sparkles, StickyNote, Target, Timer, Zap, FolderPlus, BookCopy,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip } from "recharts";
 import { Badge, Button, Card, EmptyState, Progress } from "@/components/ui";
 import { useMasterCourseId, useWorkspace } from "@/core/data/store";
 import { isDesktop } from "@/core/data/backend";
+import { gradebookApi, type CourseAverage } from "@/core/gradebook/api";
+import { useStudents } from "@/core/students/store";
 import type { DeadlineKind, LessonStatus, RecentDocument } from "@/core/data/types";
-import { daysFromToday, formatClock, isoWeekday, minutesBetween, relativeDay, relativeTime } from "@/core/util/format";
+import { daysFromToday, formatClock, minutesBetween, relativeDay, relativeTime } from "@/core/util/format";
+import { addDays, formatDay, localDay, localTime, minutesOf, startOfWeek } from "@/core/calendar/dates";
+import { agenda, itemsOn, type AgendaItem } from "@/core/calendar/agenda";
+import { holidayOn } from "@/core/calendar/recurrence";
 import { useUI } from "@/core/state/ui";
 
 export const STATUS_META: Record<LessonStatus, { label: string; tone: "neutral" | "accent" | "success"; color: string }> = {
@@ -20,30 +25,59 @@ export const STATUS_META: Record<LessonStatus, { label: string; tone: "neutral" 
 };
 
 /* ---------------- Today's classes ---------------- */
-export function TodayWidget() {
-  const schedule = useWorkspace((s) => s.schedule);
-  const courses = useWorkspace((s) => s.courses);
+/** Today's agenda, or, when today is empty, the next day within a week that has something. */
+function useNextAgenda(): { day: string; items: AgendaItem[] } {
+  const events = useWorkspace((s) => s.events);
+  const holidays = useWorkspace((s) => s.holidays);
   const lessons = useWorkspace((s) => s.lessons);
+  return useMemo(() => {
+    const today = localDay();
+    const items = agenda({ events, holidays, lessons }, today, addDays(today, 7));
+    const todays = itemsOn(items, today);
+    if (todays.length) return { day: today, items: todays };
+    const next = items.find((i) => i.date > today);
+    return next ? { day: next.date, items: itemsOn(items, next.date) } : { day: today, items: [] };
+  }, [events, holidays, lessons]);
+}
+
+export function TodayWidget() {
+  const courses = useWorkspace((s) => s.courses);
+  const holidays = useWorkspace((s) => s.holidays);
   const navigate = useUI((s) => s.navigate);
-  const wd = isoWeekday();
-  const day = wd > 5 ? 1 : wd;
-  const events = schedule.filter((e) => e.day === day).sort((a, b) => a.start.localeCompare(b.start));
-  const nowHM = new Date().toTimeString().slice(0, 5);
+  const { day, items } = useNextAgenda();
+  const today = localDay();
+  const isToday = day === today;
+  const nowHM = localTime(new Date());
+  const holiday = holidayOn(today, holidays);
 
   return (
-    <Card title={wd > 5 ? "Monday's classes" : "Today's classes"} icon={CalendarCheck2} actions={<Badge tone="neutral">{events.length} events</Badge>}>
-      {events.length === 0 ? (
-        <EmptyState icon={Coffee} title="No classes today">Enjoy the time for preparation or research.</EmptyState>
+    <Card
+      title={isToday ? "Today's classes" : `Next: ${formatDay(day, { weekday: "long", month: "short", day: "numeric" })}`}
+      icon={CalendarCheck2}
+      actions={
+        <div className="flex items-center gap-1.5">
+          <Badge tone="neutral">{items.length} {items.length === 1 ? "item" : "items"}</Badge>
+          <Button size="sm" variant="ghost" icon={ArrowRight} onClick={() => navigate("calendar", { view: "day", date: day })}>Calendar</Button>
+        </div>
+      }
+    >
+      {holiday && isToday && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg bg-spark/10 px-3 py-2 text-xs text-fg">
+          <Palmtree size={13} className="text-spark" /> {holiday.title}: repeating classes are off today.
+        </div>
+      )}
+      {items.length === 0 ? (
+        <EmptyState icon={Coffee} title="Nothing scheduled this week">Add classes in the Calendar, or give lessons a date.</EmptyState>
       ) : (
         <ol className="relative space-y-1.5">
-          {events.map((e) => {
+          {items.map((e) => {
             const course = courses.find((c) => c.id === e.courseId);
-            const lesson = e.lessonId ? lessons.find((l) => l.id === e.lessonId) : undefined;
-            const live = wd === day && nowHM >= e.start && nowHM < e.end;
-            const past = wd === day && nowHM >= e.end;
+            const lesson = e.lesson;
+            const live = isToday && e.start !== null && e.end !== null && nowHM >= e.start && nowHM < e.end;
+            const past = isToday && e.end !== null && nowHM >= e.end;
             return (
               <li
-                key={e.id}
+                key={e.key}
                 className={clsx(
                   "group flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors",
                   live ? "border-accent/50 bg-accent-soft" : "border-transparent hover:bg-hover",
@@ -51,20 +85,27 @@ export function TodayWidget() {
                 )}
               >
                 <div className="w-17 shrink-0 text-right">
-                  <div className="text-[13px] font-semibold tabular-nums text-fg">{formatClock(e.start)}</div>
-                  <div className="text-[11px] tabular-nums text-subtle">{minutesBetween(e.start, e.end)} min</div>
+                  {e.start && e.end ? (
+                    <>
+                      <div className="text-[13px] font-semibold tabular-nums text-fg">{formatClock(e.start)}</div>
+                      <div className="text-[11px] tabular-nums text-subtle">{minutesBetween(e.start, e.end)} min</div>
+                    </>
+                  ) : (
+                    <div className="text-[12px] font-medium text-muted">All day</div>
+                  )}
                 </div>
                 <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: course?.color ?? "var(--ed-text-subtle)" }} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-[13px] font-medium text-fg">{e.title}</span>
                     {live && <Badge tone="accent">Now</Badge>}
+                    {!e.occurrence && <Badge tone="neutral">Lesson</Badge>}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted">
-                    {e.room && (
-                      <span className="inline-flex items-center gap-1"><MapPin size={11} /> {e.room}</span>
+                    {e.location && (
+                      <span className="inline-flex items-center gap-1"><MapPin size={11} /> {e.location}</span>
                     )}
-                    {lesson && <span className="truncate">· {lesson.title}</span>}
+                    {lesson && e.occurrence && <span className="truncate">· {lesson.title || "Untitled lesson"}</span>}
                   </div>
                 </div>
                 {lesson ? (
@@ -85,60 +126,74 @@ export function TodayWidget() {
 }
 
 /* ---------------- Week schedule ---------------- */
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 const START_H = 8;
 const END_H = 17;
 
 export function WeekWidget() {
-  const schedule = useWorkspace((s) => s.schedule);
+  const events = useWorkspace((s) => s.events);
+  const holidays = useWorkspace((s) => s.holidays);
+  const lessons = useWorkspace((s) => s.lessons);
   const courses = useWorkspace((s) => s.courses);
-  const today = isoWeekday();
-  const hours = Array.from({ length: END_H - START_H + 1 }, (_, i) => START_H + i);
+  const navigate = useUI((s) => s.navigate);
+  const today = localDay();
+  const monday = startOfWeek(today);
+  const items = useMemo(() => agenda({ events, holidays, lessons }, monday, addDays(monday, 6)), [events, holidays, lessons, monday]);
+  const timed = items.filter((i) => i.start && i.end && i.date === i.endDate);
+  const weekend = timed.some((i) => i.date >= addDays(monday, 5));
+  const days = Array.from({ length: weekend ? 7 : 5 }, (_, i) => addDays(monday, i));
+  const startH = Math.min(START_H, ...timed.map((i) => Math.floor(minutesOf(i.start!) / 60)));
+  const endH = Math.max(END_H, ...timed.map((i) => Math.ceil(minutesOf(i.end!) / 60)));
+  const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
   const pxPerMin = 0.62;
-  const height = (END_H - START_H) * 60 * pxPerMin;
-
-  const monday = new Date();
-  monday.setDate(monday.getDate() - (today - 1));
+  const height = (endH - startH) * 60 * pxPerMin;
 
   return (
-    <Card title="This week" icon={CalendarCheck2} actions={<span className="text-xs text-subtle">Weekly teaching schedule</span>}>
+    <Card
+      title="This week"
+      icon={CalendarCheck2}
+      actions={<Button size="sm" variant="ghost" icon={ArrowRight} onClick={() => navigate("calendar", { view: "week", date: today })}>Calendar</Button>}
+    >
       <div className="flex">
         <div className="relative w-12 shrink-0" style={{ height: height + 24 }}>
           {hours.map((h) => (
-            <div key={h} className="absolute right-2 -translate-y-1/2 text-[10.5px] tabular-nums text-subtle" style={{ top: 24 + (h - START_H) * 60 * pxPerMin }}>
+            <div key={h} className="absolute right-2 -translate-y-1/2 text-[10.5px] tabular-nums text-subtle" style={{ top: 24 + (h - startH) * 60 * pxPerMin }}>
               {formatClock(`${String(h).padStart(2, "0")}:00`).replace(":00", "")}
             </div>
           ))}
         </div>
-        <div className="grid flex-1 grid-cols-5 gap-1.5">
-          {DAYS.map((d, i) => {
-            const date = new Date(monday);
-            date.setDate(monday.getDate() + i);
-            const isToday = today === i + 1;
+        <div className={clsx("grid flex-1 gap-1.5", weekend ? "grid-cols-7" : "grid-cols-5")}>
+          {days.map((d) => {
+            const isToday = d === today;
+            const off = holidayOn(d, holidays);
             return (
               <div key={d} className="min-w-0">
                 <div className={clsx("mb-1 flex h-5 items-center justify-center gap-1 text-[11px] font-medium", isToday ? "text-accent" : "text-muted")}>
-                  {d} <span className={clsx("tabular-nums", isToday && "rounded-full bg-accent px-1.5 text-accent-fg")}>{date.getDate()}</span>
+                  {formatDay(d, { weekday: "short" })}{" "}
+                  <span className={clsx("tabular-nums", isToday && "rounded-full bg-accent px-1.5 text-accent-fg")}>{+d.slice(8)}</span>
                 </div>
-                <div className={clsx("relative rounded-lg border", isToday ? "border-accent/40 bg-accent-soft/40" : "border-line bg-surface-2/40")} style={{ height }}>
+                <div
+                  className={clsx("relative rounded-lg border", isToday ? "border-accent/40 bg-accent-soft/40" : "border-line bg-surface-2/40")}
+                  style={{ height }}
+                  title={off ? off.title : undefined}
+                >
+                  {off && <div className="absolute inset-0 rounded-lg bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--ed-border)_6px_7px)] opacity-60" />}
                   {hours.slice(1, -1).map((h) => (
-                    <div key={h} className="absolute inset-x-0 border-t border-line/60" style={{ top: (h - START_H) * 60 * pxPerMin }} />
+                    <div key={h} className="absolute inset-x-0 border-t border-line/60" style={{ top: (h - startH) * 60 * pxPerMin }} />
                   ))}
-                  {schedule.filter((e) => e.day === i + 1).map((e) => {
+                  {timed.filter((e) => e.date === d).map((e) => {
                     const c = courses.find((x) => x.id === e.courseId);
-                    const [sh, sm] = e.start.split(":").map(Number);
-                    const top = ((sh! - START_H) * 60 + sm!) * pxPerMin;
-                    const h = minutesBetween(e.start, e.end) * pxPerMin;
+                    const top = (minutesOf(e.start!) - startH * 60) * pxPerMin;
+                    const h = minutesBetween(e.start!, e.end!) * pxPerMin;
                     const color = c?.color ?? "#64748B";
                     return (
                       <div
-                        key={e.id}
-                        title={`${e.title} · ${formatClock(e.start)}–${formatClock(e.end)}${e.room ? ` · ${e.room}` : ""}`}
+                        key={e.key}
+                        title={`${e.title} · ${formatClock(e.start!)}–${formatClock(e.end!)}${e.location ? ` · ${e.location}` : ""}${e.lesson ? ` · ${e.lesson.title}` : ""}`}
                         className="absolute inset-x-1 overflow-hidden rounded-md border-l-[3px] px-1.5 py-1"
                         style={{ top, height: Math.max(h - 2, 18), background: `${color}22`, borderColor: color }}
                       >
                         <div className="truncate text-[11px] font-semibold leading-tight text-fg">{c?.code ?? e.title}</div>
-                        {h > 30 && <div className="truncate text-[10px] leading-tight text-muted">{c ? e.title.split("· ")[1] : e.room}</div>}
+                        {h > 30 && <div className="truncate text-[10px] leading-tight text-muted">{e.lesson?.title ?? (c ? e.title.split("· ")[1] ?? e.title : e.location)}</div>}
                       </div>
                     );
                   })}
@@ -158,6 +213,7 @@ const KIND_META: Record<DeadlineKind, { label: string; tone: "danger" | "warning
   assignment: { label: "Assignment", tone: "info" },
   grading: { label: "Grading", tone: "warning" },
   presentation: { label: "Presentation", tone: "spark" },
+  other: { label: "Other", tone: "info" },
 };
 
 export function DeadlinesWidget() {
@@ -270,27 +326,24 @@ export function CoverageWidget() {
 }
 
 /* ---------------- Grading ---------------- */
+/** Class averages from the gradebook (desktop only; nothing while EduDesk is locked). */
+function useClassAverages(): CourseAverage[] {
+  const locked = useStudents((s) => s.lock.locked);
+  const [averages, setAverages] = useState<CourseAverage[]>([]);
+  useEffect(() => {
+    if (!isDesktop || locked) { setAverages([]); return; }
+    let live = true;
+    gradebookApi.averages().then((a) => { if (live) setAverages(a); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [locked]);
+  return averages;
+}
+
 export function GradingWidget() {
   const deadlines = useWorkspace(useShallow((s) => s.deadlines.filter((d) => d.kind === "grading" && !d.done)));
   const courses = useWorkspace((s) => s.courses);
-  const rows = useWorkspace((s) => s.gradeRows);
-  const cats = useWorkspace((s) => s.gradeCategories);
   const navigate = useUI((s) => s.navigate);
-
-  const avg = (courseId: string) => {
-    const cc = cats.filter((c) => c.courseId === courseId);
-    const rs = rows.filter((r) => r.courseId === courseId);
-    if (!rs.length) return null;
-    const totals = rs.map((r) => {
-      let w = 0, sum = 0;
-      for (const c of cc) {
-        const v = r.scores[c.id];
-        if (v != null) { sum += v * c.weight; w += c.weight; }
-      }
-      return w ? sum / w : 0;
-    });
-    return totals.reduce((a, b) => a + b, 0) / totals.length;
-  };
+  const averages = useClassAverages();
 
   return (
     <Card title="Grading" icon={ClipboardList} actions={<Badge tone="warning">{deadlines.length} to grade</Badge>}>
@@ -307,14 +360,13 @@ export function GradingWidget() {
         })}
       </ul>
       <div className="grid grid-cols-2 gap-2">
-        {[...new Set(cats.map((g) => g.courseId))].slice(0, 2).map((id) => {
-          const c = courses.find((x) => x.id === id);
-          const a = avg(id);
-          if (!c || a == null) return null;
+        {averages.slice(0, 2).map((a) => {
+          const c = courses.find((x) => x.id === a.courseId);
+          if (!c) return null;
           return (
-            <button key={id} onClick={() => navigate("courses", { courseId: id, tab: "grades" })} className="rounded-lg border border-line bg-surface-2/60 p-2.5 text-left hover:border-line-strong">
+            <button key={a.courseId} onClick={() => navigate("courses", { courseId: a.courseId, tab: "grades" })} className="rounded-lg border border-line bg-surface-2/60 p-2.5 text-left hover:border-line-strong">
               <div className="text-[11px] text-muted">{c.code} average</div>
-              <div className="text-lg font-semibold tabular-nums" style={{ color: c.color }}>{a.toFixed(1)}%</div>
+              <div className="text-lg font-semibold tabular-nums" style={{ color: c.color }}>{a.average.toFixed(1)}%</div>
             </button>
           );
         })}

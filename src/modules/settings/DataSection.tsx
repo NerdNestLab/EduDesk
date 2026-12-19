@@ -1,11 +1,12 @@
 import clsx from "clsx";
 import {
-  ArchiveRestore, Database, FolderOpen, HardDrive, History, LoaderCircle, Pin, PinOff, RotateCcw, ScrollText, ShieldCheck, Sparkles, Trash2,
+  Archive, ArchiveRestore, Database, FileUp, FolderOpen, HardDrive, History, LoaderCircle, Pin, PinOff, RotateCcw, ScrollText, ShieldCheck, Sparkles, Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Dialog } from "@/components/Dialog";
 import { Badge, Button, Card, IconButton } from "@/components/ui";
-import { api, errorMessage, isDesktop, type BackupInfo, type DataInfo } from "@/core/data/backend";
+import { api, errorMessage, isDesktop, type ArchiveInfo, type BackupInfo, type DataInfo } from "@/core/data/backend";
+import { showToast } from "@/shell/Toasts";
 import { reloadWorkspace } from "@/core/data/boot";
 import { track } from "@/core/data/persist";
 import { labelledSampleWorkspace, useWorkspace } from "@/core/data/store";
@@ -30,6 +31,7 @@ const KIND_LABEL: Record<BackupInfo["kind"], string> = {
   pre_migration: "Before upgrade",
   pre_restore: "Before restore",
   pre_delete: "Before removal",
+  archive: "From archive",
 };
 
 const INTERVALS = [
@@ -74,7 +76,8 @@ function PreviewDataSection() {
 type Confirm =
   | { kind: "restore"; backup: BackupInfo }
   | { kind: "delete"; backup: BackupInfo }
-  | { kind: "remove-sample" };
+  | { kind: "remove-sample" }
+  | { kind: "archive"; archive: ArchiveInfo };
 
 function DesktopDataSection() {
   const [info, setInfo] = useState<DataInfo | null>(null);
@@ -122,9 +125,9 @@ function DesktopDataSection() {
     const c = confirm;
     setConfirm(null);
     if (!c) return;
-    if (c.kind === "restore") {
+    if (c.kind === "restore" || c.kind === "archive") {
       await run("restore", async () => {
-        await track(() => api.restoreBackup(c.backup.file));
+        await track(() => (c.kind === "archive" ? api.restoreArchive() : api.restoreBackup(c.backup.file)));
         // Start fresh from the restored database.
         window.location.reload();
       });
@@ -138,6 +141,16 @@ function DesktopDataSection() {
       });
     }
   };
+
+  const saveArchive = () => run("archive", async () => {
+    const saved = await track(() => api.createArchive());
+    if (saved) showToast({ message: `Saved the whole workspace to “${saved.name}”.` });
+  });
+
+  const chooseArchive = () => run("inspect", async () => {
+    const a = await api.inspectArchive();
+    if (a) setConfirm({ kind: "archive", archive: a });
+  });
 
   const loadSample = () => run("sample", async () => {
     await track(() => api.importData(labelledSampleWorkspace(), true));
@@ -241,6 +254,22 @@ function DesktopDataSection() {
         </div>
       </Card>
 
+      <Card title="Full backup archive" icon={Archive}>
+        <Row
+          title="Save everything in one file"
+          desc="Courses, lessons, calendar, notes and every library file, as an .edudesk-backup file to keep on another drive or move to another computer."
+        >
+          <Button size="sm" disabled={busy !== null} onClick={saveArchive}>
+            {busy === "archive" ? <LoaderCircle size={14} className="animate-spin" /> : <Archive size={14} />} Save archive…
+          </Button>
+        </Row>
+        <Row title="Restore from an archive" desc="Every file in the archive is checked before anything changes; your current workspace is kept as a backup first.">
+          <Button size="sm" disabled={busy !== null} onClick={chooseArchive}>
+            {busy === "inspect" ? <LoaderCircle size={14} className="animate-spin" /> : <FileUp size={14} />} Restore from archive…
+          </Button>
+        </Row>
+      </Card>
+
       <Card title="Sample data" icon={Sparkles}>
         {hasSample ? (
           <Row title="Remove sample courses" desc="Deletes the sample courses, their lessons, schedule and deadlines. Your own courses are kept. A backup is taken first.">
@@ -271,8 +300,9 @@ function DesktopDataSection() {
 }
 
 function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confirm; onCancel: () => void; onConfirm: () => void }) {
-  const title = confirm.kind === "restore" ? "Restore this backup?" : confirm.kind === "delete" ? "Delete this backup?" : "Remove sample data?";
-  const action = confirm.kind === "restore" ? "Restore" : confirm.kind === "delete" ? "Delete backup" : "Remove sample data";
+  const title = confirm.kind === "restore" ? "Restore this backup?" : confirm.kind === "archive" ? "Restore this archive?"
+    : confirm.kind === "delete" ? "Delete this backup?" : "Remove sample data?";
+  const action = confirm.kind === "restore" || confirm.kind === "archive" ? "Restore" : confirm.kind === "delete" ? "Delete backup" : "Remove sample data";
   return (
     <Dialog
       title={title}
@@ -281,7 +311,7 @@ function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confirm; onC
       footer={
         <>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button variant={confirm.kind === "restore" ? "primary" : "danger"} onClick={onConfirm}>{action}</Button>
+          <Button variant={confirm.kind === "restore" || confirm.kind === "archive" ? "primary" : "danger"} onClick={onConfirm}>{action}</Button>
         </>
       }
     >
@@ -293,6 +323,19 @@ function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confirm; onC
               ({confirm.backup.courses} courses, {confirm.backup.lessons} lessons).
             </p>
             <p>The backup is checked first. A safety backup of your current workspace is taken before anything is replaced, so you can go back.</p>
+          </>
+        )}
+        {confirm.kind === "archive" && (
+          <>
+            <p>
+              <b className="text-fg">{confirm.archive.name}</b> was saved {when(confirm.archive.createdAt)} by EduDesk {confirm.archive.appVersion}.
+              It holds {confirm.archive.courses} courses, {confirm.archive.lessons} lessons, {confirm.archive.resources} library items
+              and {confirm.archive.files} stored files ({formatBytes(confirm.archive.totalBytes)}). Every file passed its checksum.
+            </p>
+            <p>
+              Your current workspace will be replaced by the archive. A safety backup of it is taken first, so you can go back;
+              library files you have now are kept on disk.
+            </p>
           </>
         )}
         {confirm.kind === "delete" && (

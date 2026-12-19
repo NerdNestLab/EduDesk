@@ -131,7 +131,7 @@ pub fn create(
     Ok(info)
 }
 
-fn write_sidecar(path: &Path, info: &BackupInfo) -> AppResult<()> {
+pub(crate) fn write_sidecar(path: &Path, info: &BackupInfo) -> AppResult<()> {
     fs::write(sidecar(path), serde_json::to_vec_pretty(info)?)?;
     Ok(())
 }
@@ -165,6 +165,18 @@ pub fn set_pinned(dir: &Path, file: &str, pinned: bool) -> AppResult<BackupInfo>
     let mut info: BackupInfo = serde_json::from_slice(&fs::read(sidecar(&path))?)?;
     info.file = file.into();
     info.pinned = pinned;
+    write_sidecar(&path, &info)?;
+    Ok(info)
+}
+
+/// Record a backup's new size and checksum after it was changed on purpose (student erasure),
+/// so it still passes the check before a restore.
+pub fn refresh_checksum(dir: &Path, file: &str) -> AppResult<BackupInfo> {
+    let path = resolve(dir, file)?;
+    let mut info: BackupInfo = serde_json::from_slice(&fs::read(sidecar(&path))?)?;
+    info.file = file.into();
+    info.size_bytes = fs::metadata(&path)?.len();
+    info.sha256 = sha256_file(&path)?;
     write_sidecar(&path, &info)?;
     Ok(info)
 }

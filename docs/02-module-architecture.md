@@ -199,7 +199,7 @@ export interface ModuleContext<TConfig = unknown> {
 | 19 | `concept-maps` | Concept Map Builder | optional | 5 | — | courses, ai-assistant |
 | 20 | `substitute-mode` | Substitute Teacher Mode | optional | 5 | courses, lesson-planner | students, documents, calendar |
 | 21 | `course-packages` | Portable Course Packages | optional | 6 | courses | all content modules |
-| 22 | `community` | Community Library | future | 6+ | course-packages | — |
+| 22 | `community` | Community Library (opt-in; libraries added by address, none shipped; signed indexes; download only; ADR 0016) | optional | 6 | course-packages | plugins |
 | 23 | `settings` | Settings & Module Manager | core | 1 | — | — |
 
 Sidebar groups:
@@ -229,3 +229,11 @@ Onboarding presets:
 | Storage | Namespaced KV (`plugin_kv` table), with optional `plg_<id>_*` tables via a declarative schema only (no raw SQL) |
 | Trust | Unsigned plugins need "Developer mode". There is a per-plugin audit log of broker calls, rate limits, and a kill switch. |
 | Backend extensibility | If needed later, WASM via Extism with capability-scoped host functions. Never dlopen. |
+
+**Built in M15** (ADR 0015, author guide `docs/plugins.md`, review `docs/security/plugin-sandbox-review.md`). As designed above, with these differences:
+
+- A plugin adds one page; it does not contribute to other modules' menus, commands or panels yet.
+- Its files are served by the `edplugin` custom protocol with a strict content policy per page, and EduDesk's SDK runs first in every page to remove what a policy cannot block (WebRTC, WebTransport, workers, frames).
+- Permissions in M15: `courses:read`, `lessons:read` (student names masked, no private notes or reflections), `lessons:write` (new draft lessons only, unticked by default), `storage` (own key-value store, 5 MB), `notifications`. `ai.run`, `pii:students`, `net:<origin>` and `plg_<id>_*` tables are not offered.
+- Trust: verified (a key EduDesk ships; none yet), signed (an unknown key, pinned for updates) or unsigned (Developer mode only). A bad signature is always refused.
+- Every file is checked against the size and SHA-256 recorded at install each time it is served.

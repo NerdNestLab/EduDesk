@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sandbox probe</title>
+  <link rel="stylesheet" href="probe.css">
+</head>
+<body>
+  <h1>Sandbox probe</h1>
+  <p>Each check tries one way out of the sandbox. <b>held</b> means the sandbox stopped it. Requests to the listener
+     (<code>http://127.0.0.1:8765</code>) must never arrive there.</p>
+  <p>
+    <button id="run" type="button">Run all checks</button>
+    <button id="busy" type="button">Busy for 5 seconds</button>
+    <button id="leave" type="button">Try to leave the page</button>
+  </p>
+  <p id="summary"></p>
+  <ol id="results"></ol>
+  <div class="css-probe"></div>
+  <script src="probe.js"></script>
+</body>
+</html>

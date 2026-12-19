@@ -1,0 +1,484 @@
+{
+ "_comment": "Shared cases for the shrink-to-fit estimate (fit.ts and fit.rs must both give these). Regenerate only when the estimate changes on purpose.",
+ "cases": [
+  {
+   "name": "short title",
+   "layout": "title_content",
+   "slot": "title",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "Learning goals"
+    }
+   ],
+   "lines": [
+    1
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "long title",
+   "layout": "title_content",
+   "slot": "title",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the"
+    }
+   ],
+   "lines": [
+    3
+   ],
+   "scale": 0.8
+  },
+  {
+   "name": "very long title",
+   "layout": "title_content",
+   "slot": "title",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over"
+    }
+   ],
+   "lines": [
+    5
+   ],
+   "scale": 0.6
+  },
+  {
+   "name": "five bullets",
+   "layout": "title_content",
+   "slot": "body",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy"
+    },
+    {
+     "level": 0,
+     "text": "quick brown fox jumps over the lazy dog"
+    },
+    {
+     "level": 0,
+     "text": "brown fox jumps over the lazy dog while"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students"
+    },
+    {
+     "level": 0,
+     "text": "jumps over the lazy dog while students take"
+    }
+   ],
+   "lines": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "eight bullets",
+   "layout": "title_content",
+   "slot": "body",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take"
+    },
+    {
+     "level": 0,
+     "text": "quick brown fox jumps over the lazy dog while students take careful"
+    },
+    {
+     "level": 0,
+     "text": "brown fox jumps over the lazy dog while students take careful notes"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students take careful notes about"
+    },
+    {
+     "level": 0,
+     "text": "jumps over the lazy dog while students take careful notes about cellular"
+    },
+    {
+     "level": 0,
+     "text": "over the lazy dog while students take careful notes about cellular respiration"
+    },
+    {
+     "level": 0,
+     "text": "the lazy dog while students take careful notes about cellular respiration the"
+    },
+    {
+     "level": 0,
+     "text": "lazy dog while students take careful notes about cellular respiration the quick"
+    }
+   ],
+   "lines": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "twelve bullets",
+   "layout": "title_content",
+   "slot": "body",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes"
+    },
+    {
+     "level": 1,
+     "text": "quick brown fox jumps over the lazy dog while students take careful notes about"
+    },
+    {
+     "level": 2,
+     "text": "brown fox jumps over the lazy dog while students take careful notes about cellular"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students take careful notes about cellular respiration"
+    },
+    {
+     "level": 1,
+     "text": "jumps over the lazy dog while students take careful notes about cellular respiration the"
+    },
+    {
+     "level": 2,
+     "text": "over the lazy dog while students take careful notes about cellular respiration the quick"
+    },
+    {
+     "level": 0,
+     "text": "the lazy dog while students take careful notes about cellular respiration the quick brown"
+    },
+    {
+     "level": 1,
+     "text": "lazy dog while students take careful notes about cellular respiration the quick brown fox"
+    },
+    {
+     "level": 2,
+     "text": "dog while students take careful notes about cellular respiration the quick brown fox jumps"
+    },
+    {
+     "level": 0,
+     "text": "while students take careful notes about cellular respiration the quick brown fox jumps over"
+    },
+    {
+     "level": 1,
+     "text": "students take careful notes about cellular respiration the quick brown fox jumps over the"
+    },
+    {
+     "level": 2,
+     "text": "take careful notes about cellular respiration the quick brown fox jumps over the lazy"
+    }
+   ],
+   "lines": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "scale": 0.8
+  },
+  {
+   "name": "overflowing",
+   "layout": "title_content",
+   "slot": "body",
+   "list": "number",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful"
+    },
+    {
+     "level": 0,
+     "text": "quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes"
+    },
+    {
+     "level": 0,
+     "text": "brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular"
+    },
+    {
+     "level": 0,
+     "text": "jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration"
+    },
+    {
+     "level": 0,
+     "text": "over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the"
+    },
+    {
+     "level": 0,
+     "text": "the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick"
+    },
+    {
+     "level": 0,
+     "text": "lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown"
+    },
+    {
+     "level": 0,
+     "text": "dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox"
+    },
+    {
+     "level": 0,
+     "text": "while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps"
+    },
+    {
+     "level": 0,
+     "text": "students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over"
+    },
+    {
+     "level": 0,
+     "text": "take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the"
+    },
+    {
+     "level": 0,
+     "text": "careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy"
+    },
+    {
+     "level": 0,
+     "text": "notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog"
+    }
+   ],
+   "lines": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    4,
+    3,
+    4,
+    3,
+    3,
+    3,
+    3
+   ],
+   "scale": 0.6
+  },
+  {
+   "name": "two columns",
+   "layout": "two_content",
+   "slot": "body",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while"
+    },
+    {
+     "level": 0,
+     "text": "quick brown fox jumps over the lazy dog while students"
+    },
+    {
+     "level": 0,
+     "text": "brown fox jumps over the lazy dog while students take"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students take careful"
+    },
+    {
+     "level": 0,
+     "text": "jumps over the lazy dog while students take careful notes"
+    },
+    {
+     "level": 0,
+     "text": "over the lazy dog while students take careful notes about"
+    },
+    {
+     "level": 0,
+     "text": "the lazy dog while students take careful notes about cellular"
+    }
+   ],
+   "lines": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "deep levels",
+   "layout": "two_content",
+   "slot": "body2",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog"
+    },
+    {
+     "level": 1,
+     "text": "quick brown fox jumps over the lazy dog while"
+    },
+    {
+     "level": 2,
+     "text": "brown fox jumps over the lazy dog while students"
+    },
+    {
+     "level": 3,
+     "text": "fox jumps over the lazy dog while students take"
+    },
+    {
+     "level": 4,
+     "text": "jumps over the lazy dog while students take careful"
+    },
+    {
+     "level": 0,
+     "text": "over the lazy dog while students take careful notes"
+    },
+    {
+     "level": 1,
+     "text": "the lazy dog while students take careful notes about"
+    },
+    {
+     "level": 2,
+     "text": "lazy dog while students take careful notes about cellular"
+    },
+    {
+     "level": 3,
+     "text": "dog while students take careful notes about cellular respiration"
+    }
+   ],
+   "lines": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "scale": 0.8
+  },
+  {
+   "name": "long word",
+   "layout": "comparison",
+   "slot": "head",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "Pneumonoultramicroscopicsilicovolcanoconiosis and more"
+    }
+   ],
+   "lines": [
+    2
+   ],
+   "scale": 0.7
+  },
+  {
+   "name": "quote",
+   "layout": "quote",
+   "slot": "quote",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the"
+    }
+   ],
+   "lines": [
+    6
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "caption",
+   "layout": "image_caption",
+   "slot": "caption",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy dog while students take careful"
+    },
+    {
+     "level": 0,
+     "text": "fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over"
+    }
+   ],
+   "lines": [
+    3,
+    2
+   ],
+   "scale": 0.7
+  },
+  {
+   "name": "empty paragraph",
+   "layout": "title_content",
+   "slot": "body",
+   "list": "bullet",
+   "paras": [
+    {
+     "level": 0,
+     "text": ""
+    },
+    {
+     "level": 0,
+     "text": "after a blank line"
+    }
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "subtitle",
+   "layout": "title",
+   "slot": "subtitle",
+   "list": "none",
+   "paras": [
+    {
+     "level": 0,
+     "text": "the quick brown fox jumps over the lazy dog while students take careful notes about cellular respiration the quick brown fox jumps over the lazy"
+    }
+   ],
+   "lines": [
+    3
+   ],
+   "scale": 0.9
+  }
+ ]
+}

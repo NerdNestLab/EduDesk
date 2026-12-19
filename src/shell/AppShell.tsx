@@ -6,6 +6,8 @@ import { useWorkspace } from "@/core/data/store";
 import { useSaveStatus } from "@/core/data/persist";
 import { PageErrorBoundary } from "./PageErrorBoundary";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { LockScreen } from "./LockScreen";
+import { Toasts } from "./Toasts";
 import { getModule } from "@/core/modules/registry";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
@@ -15,15 +17,53 @@ import { useApplyTheme } from "./theme";
 import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { CoursesPage } from "@/modules/courses/CoursesPage";
 import { LessonPlannerPage } from "@/modules/lessons/LessonPlannerPage";
+import { CalendarPage } from "@/modules/calendar/CalendarPage";
+import { LibraryPage } from "@/modules/library/LibraryPage";
+import { WorkspacePage } from "@/modules/workspace/WorkspacePage";
 import { ModuleManagerPage } from "@/modules/module-manager/ModuleManagerPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { PlannedModulePage } from "@/modules/planned/PlannedModulePage";
+import { ResearchToLessonPage } from "@/modules/ai-modules/ResearchToLessonPage";
+import { TextbookToCurriculumPage } from "@/modules/ai-modules/TextbookToCurriculumPage";
+import { LessonReviewerPage } from "@/modules/ai-modules/LessonReviewerPage";
+import { StudentsPage } from "@/modules/students/StudentsPage";
+import { AssessmentsPage } from "@/modules/assessments/AssessmentsPage";
+import { DocumentsPage } from "@/modules/documents/DocumentsPage";
+import { AutoPlannerPage } from "@/modules/auto-planner/AutoPlannerPage";
+import { OutcomeMapperPage } from "@/modules/outcomes/OutcomeMapperPage";
+import { ConceptMapsPage } from "@/modules/concept-maps/ConceptMapsPage";
+import { DifferentiationPage } from "@/modules/differentiation/DifferentiationPage";
+import { PortfolioPage } from "@/modules/portfolio/PortfolioPage";
+import { SubstitutePage } from "@/modules/substitute/SubstitutePage";
+import { AnalyticsPage } from "@/modules/analytics/AnalyticsPage";
+import { PackagesPage } from "@/modules/packages/PackagesPage";
+import { PluginsPage } from "@/modules/plugins/PluginsPage";
+import { CommunityPage } from "@/modules/community/CommunityPage";
 
 /** Maps module ids to their page component. Modules without a built page show their plan. */
 const PAGES: Record<string, () => React.JSX.Element> = {
   dashboard: DashboardPage,
   courses: CoursesPage,
   lessons: LessonPlannerPage,
+  calendar: CalendarPage,
+  library: LibraryPage,
+  workspace: WorkspacePage,
+  "research-to-lesson": ResearchToLessonPage,
+  "textbook-to-curriculum": TextbookToCurriculumPage,
+  "quality-reviewer": LessonReviewerPage,
+  students: StudentsPage,
+  assessments: AssessmentsPage,
+  documents: DocumentsPage,
+  "auto-planner": AutoPlannerPage,
+  outcomes: OutcomeMapperPage,
+  "concept-maps": ConceptMapsPage,
+  differentiation: DifferentiationPage,
+  substitute: SubstitutePage,
+  portfolio: PortfolioPage,
+  analytics: AnalyticsPage,
+  packages: PackagesPage,
+  plugins: PluginsPage,
+  community: CommunityPage,
   "module-manager": ModuleManagerPage,
   settings: SettingsPage,
 };
@@ -59,7 +99,9 @@ export function AppShell() {
         </div>
       </div>
       <CommandPalette />
+      <Toasts />
       <RecoveryDialog />
+      <LockScreen />
     </div>
   );
 }
