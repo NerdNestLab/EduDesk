@@ -46,10 +46,20 @@ The steps for whoever releases are in `docs/release.md`. The workflow only needs
 - **Nothing goes online by itself.** As before: only when the teacher uses AI with their own key, or adds, refreshes or downloads from a community library.
 - **Version numbers.** Semantic versioning for the app: 1.0.x fixes, 1.x adds features without breaking the promises above, 2.0 would be needed to break one. Every built-in module now reports 1.0.0 on the Modules page, and the "Interface ready" badge from Milestone 0 is gone because every module is built.
 
+## 5. Oldest supported macOS: 13.3
+
+**Context.** On macOS, EduDesk's window is drawn by the system's own WebKit, the engine Safari uses. The interface is styled with Tailwind CSS v4, which needs Safari 16.4 or later: the built styles use `@property` (Safari 16.4) and `color-mix()` (Safari 16.2) throughout. docs/09 §9.4 risk 2 said to set the minimum to 13.3 or go back to Tailwind v3. Until now nothing was set, so Tauri declared its default, macOS 10.13, and older Macs would have installed EduDesk and shown broken screens.
+
+**Decision.** `bundle.macOS.minimumSystemVersion` is `13.3`, the macOS release that ships Safari 16.4. It goes into the app's `Info.plist` (`LSMinimumSystemVersion`), so macOS itself refuses to open EduDesk on an older version and says which one it needs; it also sets the build's deployment target. docs/install.md and the release notes state the requirement.
+
+**Alternatives.** Tailwind v3 would support older Macs, but means rewriting the styles of every screen. A lower floor such as macOS 12 was rejected: Macs on 11 or 12 get Safari 16.4 only if they installed the Safari update, and EduDesk cannot tell which ones have, so some would still show broken screens. macOS 13 runs on Macs from about 2017–2018 on.
+
+**Consequences.** Teachers on macOS 12 or older cannot use EduDesk 1.0 until they update macOS. Windows and Linux are unaffected (WebView2 and WebKitGTK are new enough).
+
 ## Acceptance checklist
 
 - [x] Version 1.0.0 in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; Settings → About and the Modules page show 1.0.0.
-- [x] Installer details: publisher, copyright, licence, homepage, category, descriptions; macOS ad-hoc signing.
+- [x] Installer details: publisher, copyright, licence, homepage, category, descriptions; macOS ad-hoc signing; macOS 13.3 minimum (§5).
 - [x] `migrations.lock` and its test.
 - [x] Release workflow: version and changelog check, tests, three platforms, draft release only.
 - [x] docs/install.md, docs/release.md, docs/release-notes/v1.0.0.md, CHANGELOG 1.0.0.

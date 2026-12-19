@@ -337,7 +337,7 @@ Not in this milestone (ADR 0017): an auto-updater (the user's earlier choices, k
 | # | Item | Recommendation / mitigation |
 |---|---|---|
 | 1 | `tauri-specta` maturity across Tauri 2 minor versions | Pin versions. Fallback is `ts-rs` for DTOs plus hand-written invoke wrappers; the `DataPort` boundary isolates the UI either way. |
-| 2 | **macOS WKWebView and Tailwind v4** (needs Safari 16.4+ CSS features) | Set `minimumSystemVersion` to 13.3, or fall back to Tailwind v3 if older macOS support matters. **Decide before M0.2.** |
+| 2 | **macOS WKWebView and Tailwind v4** (needs Safari 16.4+ CSS features) | **Decided after M17** (ADR 0017 §5): `bundle.macOS.minimumSystemVersion` is 13.3, so macOS refuses to open EduDesk on older versions instead of showing broken screens; docs/install.md says so. |
 | 3 | Linux WebKitGTK performance and quirks | Test the grid, TipTap and drag-and-drop on Ubuntu each milestone; avoid heavy `backdrop-filter` effects. |
 | 4 | Linux keychain unavailable (no Secret Service) | Detect it, warn, and offer a session-only key; never write plaintext keys. |
 | 5 | Memory adapter drifting from Rust behavior | Shared contract scenarios; the adapter is deleted from release builds and frozen after M1. |
